@@ -18,6 +18,7 @@ from ..context import CONTAINER, HOST, JAIL, requires
 from ..profiles import LIBEXEC
 from ..tools import TOOL_PATH, find_tool
 from . import auth
+from . import verify as canaries
 from .doctor import Doctor
 from .pi_local import pi_local as configure_pi
 
@@ -110,7 +111,7 @@ def verify(ns: argparse.Namespace) -> int:
     """run the isolation battery directly (no agent login needed)"""
     if context.current() is JAIL:
         return _exec("/bin/bash", [f"{LIBEXEC}/verify-sandbox-battery.sh"])
-    return _exec(f"/usr/local/bin/{ns.agent}", ["--sandbox-verify"])
+    return canaries.run([f"/usr/local/bin/{ns.agent}", "--sandbox-verify"])
 
 
 @requires(CONTAINER, JAIL, forward_from=HOST)

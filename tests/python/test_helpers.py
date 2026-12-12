@@ -57,9 +57,6 @@ def execs(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     ("argv", "where", "path", "args"),
     [
-        (["verify"], CONTAINER, "/usr/local/bin/claude", ["--sandbox-verify"]),
-        (["verify", "--agent", "pi"], CONTAINER, "/usr/local/bin/pi",
-         ["--sandbox-verify"]),
         (["verify"], JAIL, "/bin/bash",
          ["/usr/libexec/claude-sandbox/verify-sandbox-battery.sh"]),
     ],

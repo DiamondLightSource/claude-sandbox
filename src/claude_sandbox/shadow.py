@@ -13,6 +13,7 @@ Standard library only: this module is on the launch path (ADR 26).
 
 import glob
 import os
+import re
 import shlex
 import signal
 import stat
@@ -74,6 +75,8 @@ SHIM = (
 
 # Where bwrap reads the seccomp filter. Any number bash leaves free.
 SECCOMP_FD = "9"
+# An argument `claude-sandbox verify` may pass to the battery.
+_CANARY_ADDRESS = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}")
 
 ExecVE = Callable[[str, list[str], Mapping[str, str]], NoReturn]
 
@@ -219,13 +222,14 @@ def _sandbox_verify(args: Sequence[str]) -> tuple[list[str], bool]:
     """``--sandbox-verify``: run the battery in place of the agent.
 
     The helper CLI's ``verify`` runs it through the same profile and
-    isolation, without starting a model or asking for input.
+    isolation, without starting a model or asking for input. It passes the
+    ADDRESS:PORT of listeners the battery must not reach.
     """
     if not args or args[0] != "--sandbox-verify":
         return list(args), False
-    if len(args) > 1:
-        _refuse("claude-sandbox: --sandbox-verify takes no arguments", 2)
-    return [], True
+    if not all(_CANARY_ADDRESS.fullmatch(arg) for arg in args[1:]):
+        _refuse("claude-sandbox: --sandbox-verify takes only test addresses", 2)
+    return list(args[1:]), True
 
 
 def _nested_launch(

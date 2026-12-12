@@ -1,4 +1,4 @@
-## The 23 checks
+## The 27 checks
 
 ### Check 01 — IS_SANDBOX sentinel
 
@@ -63,9 +63,11 @@ The defence-in-depth file masks (checks 14–15) also bind `/dev/null`
 over `.netrc`, `.Xauthority`, and `.ICEauthority` — so those names
 are expected to appear too, as size-zero entries (which checks 14–15
 verify; `.ICEauthority` is masked without a dedicated check because
-it shares the X11 cookie attack surface). Anything else under `$HOME`,
-or anything besides `gh` / `glab-cli` under `$HOME/.config`, means the
-strict-under-/root inversion regressed. `.gitconfig` is no longer
+it shares the X11 cookie attack surface). Any other name under `$HOME`
+that is a mount, or holds one, or anything besides `gh` / `glab-cli` under `$HOME/.config`, means the
+strict-under-/root inversion regressed. A name directly under `$HOME`
+that is neither was made in this session, on the private tmpfs, and is
+gone when it ends; `.agents` and `.config` get no such allowance. `.gitconfig` is no longer
 masked — it doesn't normally appear under the tmpfs `$HOME`, but the
 allow-list still permits the name in case a tool drops one.
 
@@ -340,3 +342,29 @@ none of them.
 
 It also makes one bad `io_uring_setup` call, which the filter must answer
 with `ENOSYS`: a ring can create sockets without `socket(2)`.
+
+### Check 24 — no TCP or UDP reaches listeners outside the jail
+
+Checks 19-20 read the routing table. Here `claude-sandbox verify` opens
+listeners outside the jail on every IPv4 address of the machine, confirms that they
+answer, and passes their addresses to the battery, which tries each. Inside a
+session there are no listeners, and the check passes with a note.
+
+### Check 25 — launching environment unreadable through `/proc`
+
+`--clearenv` clears the agent's environment, not bwrap's own. bwrap stays as
+the session's PID 1 under the same user, so `/proc/PID/environ` of it is
+readable; the shadow therefore starts it with an empty one. `verify` puts a
+variable in the launch and the battery searches every process for it.
+
+### Check 26 — a new user namespace cannot change routes or mounts
+
+A process in the jail may make one, and then holds every capability inside it.
+They must not reach the jail's routes, which an ancestor namespace owns, or its
+mounts, which the kernel locks. The check makes one and tries: it adds a route,
+unmounts `/tmp`, and remounts `/` writable.
+
+### Check 27 — WSL: no Windows drive or WSL socket visible
+
+The container mounts the project only. A drive mounted whole, `/run/WSL` or
+`/mnt/wslg` would give a session Windows files, programs or windows.
