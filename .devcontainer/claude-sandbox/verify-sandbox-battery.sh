@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify-sandbox phase-1 battery — the 22 deterministic PASS/FAIL checks
+# verify-sandbox phase-1 battery — the 23 deterministic PASS/FAIL checks
 # behind the /verify-sandbox command (skills/verify-sandbox/SKILL.md).
 #
 # WHY THIS IS A COMMITTED SCRIPT, NOT INLINE IN THE COMMAND MARKDOWN:
@@ -22,7 +22,7 @@
 # Claude (workspace is rw) therefore cannot rewrite the verifier to print
 # PASS for a broken sandbox.
 #
-# CONTRACT: prints `/verify-sandbox: 22 checks`, one [PASS]/[FAIL] line
+# CONTRACT: prints `/verify-sandbox: 23 checks`, one [PASS]/[FAIL] line
 # per check, then `Summary: N PASS / M FAIL`, and exits with the FAIL
 # count (0 == all green). The /verify-sandbox command runs this for
 # phase 1; on a clean exit it proceeds to the open-ended phase-2
@@ -67,7 +67,7 @@ mount_fstype() {
     }' /proc/self/mountinfo
 }
 
-echo "/verify-sandbox: 22 checks"
+echo "/verify-sandbox: 23 checks"
 
 # 01 — IS_SANDBOX sentinel. Only `bwrap --setenv` sets it; unset means
 # Claude ran against the real binary, bypassing the sandbox entirely.
@@ -428,6 +428,39 @@ elif check_22; then
     result 22 "entry-point names guarded in writable PATH dirs ahead of the shadow" 0
 else
     result 22 "entry-point names guarded in writable PATH dirs ahead of the shadow" 1 "$EXTRA_DETAIL"
+fi
+
+# 23 — socket filter (seccomp.py). The egress jail governs IP only; AF_VSOCK,
+# a virtual machine's channel to its host, ignores network namespaces. The
+# seccomp filter refuses every family but Unix, IPv4, IPv6 and netlink.
+# Creating the socket is the whole test: nothing is sent or connected. The
+# refusal must be EAFNOSUPPORT and the allowed families must still work.
+check_23() {
+    EXTRA_DETAIL="$(/usr/libexec/claude-sandbox/venv/bin/python -I - 2>&1 <<'PY'
+import ctypes, errno, socket, sys
+for family in (1, 2, 16):
+    socket.socket(family, socket.SOCK_DGRAM).close()
+for family in (17, 38, 40):  # packet, kernel crypto, vsock
+    try:
+        socket.socket(family, socket.SOCK_STREAM).close()
+    except OSError as e:
+        if e.errno == errno.EAFNOSUPPORT:
+            continue
+        sys.exit(f"address family {family}: {e.strerror}, not the filter")
+    sys.exit(f"address family {family} is allowed")
+# io_uring can create sockets without socket(2), so it is refused whole.
+# Unfiltered, this bad call (null parameters) gives another error.
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.syscall(425, 1, None) != -1 or ctypes.get_errno() != errno.ENOSYS:
+    sys.exit("io_uring_setup is allowed")
+PY
+)"
+}
+EXTRA_DETAIL=""
+if check_23; then
+    result 23 "socket filter: only Unix, IP and netlink sockets (no AF_VSOCK to a VM host)" 0
+else
+    result 23 "socket filter: only Unix, IP and netlink sockets (no AF_VSOCK to a VM host)" 1 "$EXTRA_DETAIL"
 fi
 
 echo "  Summary: $PASS PASS / $FAIL FAIL"

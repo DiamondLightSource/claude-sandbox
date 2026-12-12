@@ -19,7 +19,7 @@ from typing import NoReturn
 
 import pytest
 
-from claude_sandbox import cli, jail, shadow
+from claude_sandbox import cli, jail, seccomp, shadow
 from claude_sandbox.bwrap import bwrap_build
 from claude_sandbox.config import Config, parse_config
 from claude_sandbox.errors import SandboxError
@@ -40,10 +40,13 @@ def fake_execve(path: str, argv: list[str], env: Mapping[str, str]) -> NoReturn:
 
 
 def bwrap_argv(ex: Exec) -> list[str]:
-    """The bwrap command script(1) runs, with an empty environment."""
-    command = ex.argv[6]
-    assert command.startswith("exec -c ")
-    return shlex.split(command.removeprefix("exec -c "))
+    """The bwrap command script(1) runs, without the seccomp filter every
+    launch must carry."""
+    command = ex.argv[6].removesuffix(f" {seccomp.shell_redirect(9)}")
+    assert command.startswith("exec -c ")  # bwrap's own environment is empty
+    argv = shlex.split(command.removeprefix("exec -c "))
+    assert argv[1:3] == ["--seccomp", "9"]
+    return [argv[0], *argv[3:]]
 
 
 @dataclass

@@ -205,7 +205,7 @@ Route-immutability holds because the netns/routes are owned by the holder's
 ANCESTOR userns (caps raised inside Claude's own userns don't reach it): verified
 route del/punch + device-add all EPERM, RFC1918 stays blocked.
 **verify-sandbox needs NO jail-aware variant** — check 06 asserts `CapEff=0` (not
-CapBnd), which holds; the full battery (then 21 checks, now 22) passes live in a jailed session.
+CapBnd), which holds; the full battery passes live in a jailed session.
 Cap-ceiling diligence is **VERIFIED** (`probe-network-jail-caps.sh`, unjailed,
 2026-06-18): the full `CapBnd` ceiling can't be re-raised to weaken another bwrap
 protection. Even with a full *effective* cap set gained via a child `unshare
@@ -214,7 +214,8 @@ protection. Even with a full *effective* cap set gained via a child `unshare
 
 **Structure:** the jail is `src/claude_sandbox/jail.py` (`launch` outside,
 `holder_main`/`lock_routes` inside the holder, `stage_dns`, the relays), one of
-the three audit-core modules of ADR 26 (with `bwrap.py` and `shadow.py`),
+the audit-core modules (with `bwrap.py`, `shadow.py` and `seccomp.py`, ADR 31's
+filter for the sockets routing cannot govern),
 readable top to bottom; the `egress_jail_enabled` predicate and
 the `egress-jail`/`allow-ip` keys are in `config.py`. The processes it
 starts and the `/proc` it reads go through an `Ops` object so the unit tests

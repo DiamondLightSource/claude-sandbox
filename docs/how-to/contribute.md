@@ -85,13 +85,14 @@ run as root share the package with the launch path.
 
 ### The audit core
 
-Three modules hold the security-critical code. Each is meant to be read top
+Four modules hold the security-critical code. Each is meant to be read top
 to bottom; don't spread them across more modules.
 
 | Module | What it holds |
 |---|---|
 | `bwrap.py` | A pure function from agent profile, configuration and environment to the bwrap argv. The only place that adds a mount or an environment variable to it |
 | `jail.py` | The egress jail: the namespace holder, `pasta`, DNS forwarding and the loopback relays |
+| `seccomp.py` | The socket filter bwrap loads: which address families a session may use |
 | `shadow.py` | One launch, top to bottom: the recursion guard, the refusals, the configuration and Git config, the directories the binds need, the warnings, and the `script(1)` wrap around the bwrap argv |
 
 Around them:

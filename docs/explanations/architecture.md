@@ -97,6 +97,7 @@ through the image or devcontainer installation; see
 |---|---|
 | `src/claude_sandbox/bwrap.py` | The bwrap argv: every mount and environment variable the jail gets |
 | `src/claude_sandbox/jail.py` | The network jail: namespace holder, `pasta`, DNS and loopback relays |
+| `src/claude_sandbox/seccomp.py` | The socket filter bwrap loads: which address families a session may use |
 | `src/claude_sandbox/shadow.py` | One launch, top to bottom: checks, configuration, then the exec |
 | `src/claude_sandbox/cli.py`, `context.py`, `host/`, `helpers/` | The `claude-sandbox` command on the host, in the container and in the jail |
 | `src/claude_sandbox/installer/` | Agent installation, the interpreter, wrappers and configuration |
