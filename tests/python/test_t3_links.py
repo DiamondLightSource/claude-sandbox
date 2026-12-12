@@ -1,0 +1,268 @@
+"""Links out of T3 Code's window: what is asked, and what opens."""
+
+import base64
+import json
+import os
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from claude_sandbox.host import t3_links
+from claude_sandbox.host.t3_links import Links, Message
+
+PORT = 3773
+DOCS = "https://docs.python.org/3/?q=a&b#c"
+
+
+class Browser:
+    """The browser's end: what it was told, and the events it sends."""
+
+    def __init__(self) -> None:
+        self.sent: list[Message] = []
+        self.shown: list[str] = []
+        self.links = Links(PORT, self.sent.append, self.shown.append)
+
+    def event(self, method: str, session: str = "", **params: Any) -> None:
+        self.links.handle({"method": method, "sessionId": session, "params": params})
+
+    def attach(self, name: str, opener: str = "") -> None:
+        self.event(
+            "Target.attachedToTarget",
+            sessionId=f"s-{name}",
+            targetInfo={"targetId": name, "url": "", "openerId": opener},
+        )
+
+    def request(self, name: str, url: str, frame: str = "") -> None:
+        self.event(
+            "Fetch.requestPaused",
+            f"s-{name}",
+            requestId="r",
+            request={"url": url.partition("#")[0]}
+            | ({"urlFragment": "#" + url.partition("#")[2]} if "#" in url else {}),
+            frameId=frame or name,
+        )
+
+    def empty(self, *names: str) -> None:
+        """Answer whether each window that was looked at is empty."""
+        for m in self.told("Runtime.evaluate"):
+            if "about:blank" in m["params"]["expression"]:
+                value = m["sessionId"].removeprefix("s-") in names
+                result = {"result": {"value": value}}
+                self.links.handle({"id": m["id"], "result": result})
+
+    def closed(self) -> list[str]:
+        return [m["params"]["targetId"] for m in self.told("Target.closeTarget")]
+
+    def asked(self) -> list[str]:
+        """The sessions whose answer is awaited."""
+        told = self.told("Runtime.evaluate")
+        return [m["sessionId"] for m in told if m["params"]["expression"] == "answer"]
+
+    def told(self, method: str) -> list[Message]:
+        return [m for m in self.sent if m["method"] == method]
+
+    def reply(self, method: str, **result: Any) -> None:
+        self.links.handle({"id": self.told(method)[-1]["id"], "result": result})
+
+    def t3(self) -> "Browser":
+        """With T3 Code's page open."""
+        self.links.start()
+        self.attach("main")
+        self.request("main", f"http://127.0.0.1:{PORT}/")
+        return self
+
+    def ask(self, url: str = DOCS, name: str = "question") -> None:
+        """Up to the question's page being there."""
+        self.request("main", url)
+        self.attach(name)
+        self.reply("Target.createTarget", targetId=name)
+        self.event("Page.loadEventFired", f"s-{name}")
+
+    def answer(self, value: str) -> None:
+        self.reply("Runtime.evaluate", result={"value": value})
+
+
+def test_the_servers_pages_open_and_nothing_is_asked() -> None:
+    b = Browser().t3()
+    (attach,) = b.told("Target.setAutoAttach")
+    assert attach["params"]["waitForDebuggerOnStart"] is True
+    # Told to stop documents before it runs.
+    order = [m["method"] for m in b.sent if m.get("sessionId") == "s-main"]
+    assert order.index("Fetch.enable") < order.index("Runtime.runIfWaitingForDebugger")
+    assert b.told("Fetch.continueRequest") and not b.told("Target.createTarget")
+
+
+@pytest.mark.parametrize(("value", "opens"), [("open", [DOCS]), ("cancel", [])])
+def test_a_link_opens_outside_only_after_the_question(
+    value: str, opens: list[str]
+) -> None:
+    b = Browser().t3()
+    b.ask()
+    (failed,) = b.told("Fetch.failRequest")
+    assert failed["sessionId"] == "s-main"
+    assert b.asked() == ["s-question"] and b.shown == []
+    b.answer(value)
+    assert b.shown == opens
+    b.empty()
+    assert b.closed() == ["question"]  # T3 Code's own window stays
+    b.event("Target.detachedFromTarget", sessionId="s-question")
+    b.request("main", DOCS)
+    assert len(b.told("Target.createTarget")) == 2
+
+
+def test_a_page_cannot_answer_for_the_user() -> None:
+    b = Browser().t3()
+    b.request("main", DOCS)
+    # The page's own window turns up, and loads, while the question is made.
+    b.attach("popup")
+    b.event("Page.loadEventFired", "s-popup")
+    b.reply("Target.createTarget", targetId="question")
+    assert b.asked() == []
+    b.attach("question")
+    b.event("Page.loadEventFired", "s-question")
+    assert b.asked() == ["s-question"]
+
+
+def test_one_question_at_a_time() -> None:
+    b = Browser().t3()
+    b.ask()
+    b.request("main", "https://example.com/")
+    assert len(b.told("Target.createTarget")) == 1
+    assert len(b.told("Fetch.failRequest")) == 2
+    b.event("Target.detachedFromTarget", sessionId="s-question")  # closed
+    b.answer("open")  # too late
+    assert b.shown == []
+    b.ask("https://example.com/", "second")
+    b.answer("open")
+    assert b.shown == ["https://example.com/"]
+
+
+def test_a_question_that_could_not_be_asked_does_not_block_the_next() -> None:
+    b = Browser().t3()
+    b.request("main", DOCS)
+    b.reply("Target.createTarget")
+    b.request("main", DOCS)
+    b.attach("question")
+    b.event("Target.detachedFromTarget", sessionId="s-question")
+    b.reply("Target.createTarget", targetId="question")  # closed before this
+    b.request("main", DOCS)
+    assert len(b.told("Target.createTarget")) == 3
+
+
+def test_a_window_opened_for_a_link_is_closed() -> None:
+    b = Browser().t3()
+    b.attach("popup")
+    b.request("popup", DOCS)
+    b.empty("popup")
+    assert b.closed() == ["popup"]
+    assert len(b.told("Target.createTarget")) == 1
+
+
+def test_frames_and_odd_addresses_are_refused_without_a_question() -> None:
+    b = Browser().t3()
+    b.request("main", DOCS, frame="inside")
+    for url in (f"http://127.0.0.1:{PORT}0/ x", "ftp://example.com/", 'http://a/"b'):
+        b.request("main", url)
+    assert len(b.told("Fetch.failRequest")) == 4
+    assert not b.told("Target.createTarget")
+    b.request("main", f"http://127.0.0.1:{PORT}@example.com/")  # not the server
+    assert len(b.told("Target.createTarget")) == 1
+
+
+def test_empty_windows_are_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [0.0]
+    monkeypatch.setattr(t3_links.time, "monotonic", lambda: now[0])
+    b = Browser().t3()
+    b.attach("popup", opener="main")
+    b.links.tidy()
+    assert not b.told("Runtime.evaluate")
+    now[0] = 3
+    b.links.tidy()
+    b.empty("popup")
+    assert b.closed() == ["popup"]
+    b.links.tidy()
+    assert len(b.told("Runtime.evaluate")) == 1  # once, and never T3 Code's own
+
+
+@pytest.mark.parametrize(
+    ("host", "internal"),
+    [
+        ("docs.python.org", False),
+        ("8.8.8.8", False),
+        ("10.1.2.3", True),
+        ("127.0.0.1", True),
+        ("169.254.169.254", True),
+        ("::1", True),
+        ("i22-ws001", True),
+        ("printer.local.", True),
+        ("localhost", True),
+    ],
+)
+def test_private(host: str, internal: bool) -> None:
+    assert t3_links.private(host) == internal
+
+
+def page(url: str) -> str:
+    return base64.b64decode(t3_links.question(url).partition(",")[2]).decode()
+
+
+def test_the_question_shows_the_whole_address_as_text() -> None:
+    text = page("https://docs.python.org@10.0.0.1/a?b=1&lt=<b>")
+    assert "open <b>10.0.0.1</b>" in text and "internal network.</p>" in text
+    assert "https://docs.python.org@10.0.0.1/a?b=1&amp;lt=&lt;b&gt;" in text
+    assert "looks like an address on your internal" not in page(DOCS)
+
+
+def test_opener() -> None:
+    def which(*there: str) -> Callable[..., str | None]:
+        def find(name: str, path: str | None) -> str | None:
+            return f"/{name}" if name in there else None
+
+        return find
+
+    both = which("xdg-open", "rundll32.exe")
+    windows = ["/rundll32.exe", "url.dll,FileProtocolHandler"]
+    assert t3_links.opener({}, True, both) == windows
+    assert t3_links.opener({}, True, which("xdg-open")) == ["/xdg-open"]
+    assert t3_links.opener({}, False, both) == ["/xdg-open"]
+    assert t3_links.opener({}, False, which()) is None
+
+
+def test_serve_speaks_the_pipes_framing(tmp_path: Path) -> None:
+    (theirs, write), (read, ours) = os.pipe(), os.pipe()
+    shown: list[str] = []
+    done = threading.Thread(
+        target=t3_links.serve, args=(PORT, read, write, shown.append)
+    )
+    done.start()
+    assert json.loads(os.read(theirs, 4096).rstrip(b"\0"))["id"] == 1
+    info = {"sessionId": "s", "targetInfo": {"targetId": "t", "url": ""}}
+    event = json.dumps({"method": "Target.attachedToTarget", "params": info}).encode()
+    os.write(ours, event[:9])  # in two pieces, then two at once
+    os.write(ours, event[9:] + b'\0{"method": "Other"}\0')
+    told = b""
+    while b"runIfWaitingForDebugger" not in told:
+        told += os.read(theirs, 4096)
+    os.close(ours)
+    done.join(5)
+    assert not done.is_alive()
+    for fd in (theirs, read, write):
+        os.close(fd)
+
+
+def test_open_outside_passes_one_argument(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    program = tmp_path / "open"
+    script = f'printf "%s|" "$#" "$@" > {out}.new; mv {out}.new {out}'
+    program.write_text(f"#!/bin/sh\n{script}\n")
+    program.chmod(0o755)
+    t3_links.open_outside([str(program), "first"], "https://a/$(id)&b;c")
+    for _ in range(100):
+        if out.exists():
+            break
+        threading.Event().wait(0.05)
+    assert out.read_text() == "2|first|https://a/$(id)&b;c|"
+    t3_links.open_outside([str(tmp_path / "absent")], "https://a/")  # no error

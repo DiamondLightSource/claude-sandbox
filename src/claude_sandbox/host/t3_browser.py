@@ -35,7 +35,8 @@ the socket that listens there must be one that the project's container holds
 ``claude-sandbox t3`` opens the window itself: :func:`alongside` starts this
 file with ``--wait`` beside the server, and ends it with the server.
 
-Links to other sites do not open in this window: copy them to a normal one.
+Links to other sites do not open in this window. ``t3_links.py`` asks, and
+opens them in the user's normal browser.
 
 Linux only, and no root needed. On Windows, run it inside WSL. Standard
 library only.
@@ -58,6 +59,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Generator, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -162,6 +164,9 @@ def enter_namespace() -> None:
 
 def inner(path: str, port: int, command: Sequence[str]) -> int:
     """Enter the namespace, start the relay, and run ``command`` there."""
+    # Chromium has its control pipe, if it has one, on descriptors 3 and 4.
+    pipe = [int(fd) for fd in os.environ.pop(PIPE_ENV, "").split()]
+    move(pipe, 3)
     try:
         enter_namespace()
     except OSError as e:
@@ -171,9 +176,20 @@ def inner(path: str, port: int, command: Sequence[str]) -> int:
     threading.Thread(
         target=relay, args=(listener, to_socket(path)), daemon=True
     ).start()
-    return subprocess.call(command, stdin=subprocess.DEVNULL)
+    keep = range(3, 3 + len(pipe))
+    return subprocess.call(command, stdin=subprocess.DEVNULL, pass_fds=keep)
 
 
+def move(fds: Sequence[int], to: int) -> None:
+    """Give ``fds`` the numbers from ``to`` on, whatever held those."""
+    from fcntl import F_DUPFD, fcntl
+
+    for n, fd in enumerate([fcntl(fd, F_DUPFD, 16) for fd in fds], to):
+        os.dup2(fd, n)  # inheritable, as a copy
+        os.close(fd)
+
+
+PIPE_ENV = "T3_BROWSER_PIPE"
 NO_NAMESPACE = 96
 ESCAPED = 97
 
@@ -235,20 +251,33 @@ class Confined:
         command: Sequence[str],
         quiet: bool = False,
         until: Callable[[], bool] | None = None,
+        control: Callable[[int, int], None] | None = None,
     ) -> int:
         """The command's status. Where ``until`` comes true first, or this
-        process is stopped, the command is ended: 0."""
+        process is stopped, the command is ended: 0. ``control`` is run beside
+        it, with the descriptors to read from it and write to it."""
         # A fresh interpreter: unshare(CLONE_NEWUSER) needs a single thread.
         # -I, and this file by path, so nothing in the current directory (the
         # project, which the agent can write) is imported.
         argv = [sys.executable, "-I", str(Path(__file__).resolve()), INNER]
         output = subprocess.DEVNULL if quiet else None
+        ours: list[int] = []
+        theirs: list[int] = []
+        if control:
+            (a, write), (read, b) = os.pipe(), os.pipe()
+            ours, theirs = [read, write], [a, b]
         child = subprocess.Popen(
             [*argv, self.path, str(self.port), *command],
             stdout=output,
             stderr=output,
             start_new_session=True,  # so that one signal ends all of it
+            pass_fds=theirs,
+            env={**os.environ, PIPE_ENV: " ".join(map(str, theirs))},
         )
+        for fd in theirs:
+            os.close(fd)
+        if control:
+            threading.Thread(target=control, args=ours, daemon=True).start()
         try:
             while True:
                 with contextlib.suppress(subprocess.TimeoutExpired):
@@ -348,10 +377,10 @@ def profile_dir(env: Mapping[str, str], port: int, project: Path | None = None) 
     return Path(state, "claude-sandbox", f"t3-browser-{name}-{digest}-{port}")
 
 
-def restrict(profile: Path, port: int) -> None:
+def restrict(profile: Path) -> None:
     """Set, in the profile and before each launch, Chromium's "block all
-    downloads", and its URL block list to all but the server's page. The list
-    covers links for other programs too. What else the profile holds is kept,
+    downloads", and its URL block list to all but web pages, so that no link
+    starts another program. What else the profile holds is kept,
     unless it is unreadable."""
     path = profile / "Default" / "Preferences"
     try:
@@ -362,8 +391,10 @@ def restrict(profile: Path, port: int) -> None:
     preferences["download_restrictions"] = 3
     was = preferences.get("policy")
     policy = cast(dict[str, object], was) if isinstance(was, dict) else {}
-    # What a page makes for itself (blob:, data:, about:) stays inside it.
-    allowed = [f"http://127.0.0.1:{port}", "blob:*", "data:*", "about:*"]
+    # What a page makes for itself (blob:, data:, about:) stays inside it. Other
+    # sites are stopped by t3_links.py, which asks, and by the namespace: here
+    # they would be refused before it sees them.
+    allowed = ["http://*", "https://*", "blob:*", "data:*", "about:*"]
     preferences["policy"] = {
         **policy,
         "url_blocklist": ["*"],
@@ -388,18 +419,23 @@ def window_open(profile: Path) -> bool:
     return host == socket.gethostname() and os.fsencode(profile) in command
 
 
+def is_wsl(osrelease: Path = OSRELEASE) -> bool:
+    try:
+        return "microsoft" in osrelease.read_text().lower()
+    except OSError:
+        return False
+
+
 def wslg_wayland(env: Mapping[str, str], osrelease: Path = OSRELEASE) -> bool:
     """Whether this is WSL with its Wayland display available. Chrome picks X11
     there, and WSLg's X11 windows ignore drags on their edges and on the
     page's own pane dividers."""
-    try:
-        wsl = "microsoft" in osrelease.read_text().lower()
-    except OSError:
-        return False
     display = env.get("WAYLAND_DISPLAY")
     # An absolute WAYLAND_DISPLAY replaces the directory, as Wayland has it.
     return (
-        wsl and bool(display) and Path(env.get("XDG_RUNTIME_DIR", ""), display).exists()
+        is_wsl(osrelease)
+        and bool(display)
+        and Path(env.get("XDG_RUNTIME_DIR", ""), display).exists()
     )
 
 
@@ -582,6 +618,8 @@ def run_waiting(
 def _run(
     port: int, env: Mapping[str, str], container: Sequence[str], quiet: bool = False
 ) -> int:
+    from claude_sandbox.host import t3_links  # main() makes it importable
+
     if not sys.platform.startswith("linux"):
         raise BrowserError("t3-browser needs Linux. On Windows, run it in WSL.")
     if not 1 <= port <= 65535:
@@ -613,12 +651,19 @@ def _run(
         )
     check()
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    restrict(profile, port)
+    restrict(profile)
+    show = t3_links.opener(env, is_wsl())
     if not quiet:
         print(
             f"Opening T3 Code on 127.0.0.1:{port}. Pair with the code the server"
-            " printed.\nThis window reaches only that port: open links to other"
-            " sites in your normal browser.",
+            " printed.\nThis window reaches only that port. "
+            + (
+                "It asks before it opens a link to\nanother site in your normal"
+                " browser."
+                if show
+                else "Copy links to other sites to your\nnormal browser: there is"
+                " no xdg-open to pass them on."
+            ),
             flush=True,
         )
 
@@ -637,7 +682,14 @@ def _run(
         ending_on(signal.SIGTERM, signal.SIGHUP),
     ):
         command = browser_command(browser, profile, port, wslg_wayland(env))
-        return confined.run(command, quiet, changed)
+        if not show:
+            return confined.run(command, quiet, changed)
+
+        def control(read: int, write: int) -> None:
+            t3_links.serve(port, read, write, partial(t3_links.open_outside, show))
+
+        command.insert(1, "--remote-debugging-pipe")
+        return confined.run(command, quiet, changed, control)
 
 
 @contextlib.contextmanager
@@ -658,6 +710,8 @@ def main(argv: Sequence[str]) -> int:
     if argv[:1] == [INNER]:
         signal.signal(signal.SIGINT, signal.SIG_DFL)
         return inner(argv[1], int(argv[2]), argv[3:])
+    # Run by path: have the package this file is part of, not another copy.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     parser = argparse.ArgumentParser(prog="claude-sandbox t3-browser")
     arguments(parser)
     parser.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)

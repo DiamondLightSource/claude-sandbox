@@ -154,21 +154,22 @@ def test_each_project_and_port_has_its_own_profile(tmp_path: Path) -> None:
     "before",
     [None, '{"a": 1, "download_restrictions": 0, "policy": {"b": 2}}', "x"],
 )
-def test_the_profile_refuses_downloads_and_other_addresses(
+def test_the_profile_refuses_downloads_and_other_programs(
     tmp_path: Path, before: str | None
 ) -> None:
     path = tmp_path / "Default/Preferences"
     if before is not None:
         path.parent.mkdir()
         path.write_text(before)
-    t3.restrict(tmp_path, 3774)
+    t3.restrict(tmp_path)
     kept = bool(before and "a" in before)
     new = json.loads(path.read_text())
     assert new.pop("download_restrictions") == 3
     policy = new.pop("policy")
     assert new == ({"a": 1} if kept else {})
     assert policy.pop("url_blocklist") == ["*"]
-    assert policy.pop("url_allowlist")[0] == "http://127.0.0.1:3774"
+    allowed = policy.pop("url_allowlist")
+    assert allowed == ["http://*", "https://*", "blob:*", "data:*", "about:*"]
     assert policy == ({"b": 2} if kept else {})
 
 
