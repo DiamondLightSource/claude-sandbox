@@ -33,7 +33,8 @@ and skips version checks.
 
 The
 [entry-point guard](sandbox-internals.md#the-outer-path-and-the-entry-point-guard)
-keeps the names `claude`, `codex`, `pi` and `claude-sandbox` read-only in any
+keeps the names `claude`, `codex`, `pi`, `claude-sandbox` and, where T3 Code is
+installed, `t3` read-only in any
 writable directory ahead of the wrapper on PATH.
 
 Update agents by upgrading the image and recreating the container, or by

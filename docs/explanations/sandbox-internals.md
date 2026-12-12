@@ -91,7 +91,8 @@ shadow a system command ({ref}`ADR 28 <adr-review-what-a-session-leaves>`).
 Where a writable directory does come before `/usr/local/bin`, the
 **entry-point mount guard** protects the sandbox's own names: for each such
 directory that exists at launch, `bwrap.py` read-only binds `/dev/null` over
-`claude`, `codex`, `pi` and `claude-sandbox`. The wrapper refuses to launch
+`claude`, `codex`, `pi`, `claude-sandbox` and, where T3 Code is installed,
+`t3`. The wrapper refuses to launch
 when one of them is anything else, `claude-sandbox doctor` warns about it,
 and verification check 22 asserts the binds.
 
@@ -117,8 +118,10 @@ exceptions also grant service access while the jail is enabled.
 
 ## The procfs view
 
-All agents use `--unshare-pid` and retain the read-only outer `/proc`;
-its process IDs differ from sandbox-local IDs. Verification check 07 uses
+All agents use `--unshare-pid`. All but T3 Code retain the read-only outer
+`/proc`; its process IDs differ from sandbox-local IDs. T3 Code looks its own
+processes up by ID, so it gets a fresh `/proc` that shows only the sandbox's
+(`own_proc` in `profiles.py`). Verification check 07 uses
 the `NSpid` nesting information to check PID namespace isolation.
 
 ## Egress-jail mechanism: holder netns + pasta-attach

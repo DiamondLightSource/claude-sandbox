@@ -136,6 +136,15 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && printf 'ignore-scripts=true\n' > /usr/local/etc/npmrc \
     && node --version && npm --version && npx --version
 
+# T3 Code is opt-in: CI publishes with WITH_T3=1, a plain build has none. Last,
+# and in a layer of its own (about 530 MB), so that a new T3 Code release does
+# not make everybody fetch the rest of the image again. It stays inactive until
+# someone runs `claude-sandbox t3`.
+ARG WITH_T3=0
+ARG T3_VERSION=latest
+RUN [ "$WITH_T3" != 1 ] || /usr/libexec/claude-sandbox/venv/bin/python -I \
+    -m claude_sandbox.installer --image-build --t3-only --source /opt/claude-sandbox
+
 # No USER directive, deliberately (the DLS base-image pattern): the
 # supported runtime is a ROOTLESS engine, where in-container root maps
 # to the unprivileged invoking host user via user namespaces — root in

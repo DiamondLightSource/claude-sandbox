@@ -16,11 +16,12 @@ home and runtime masks described in [Architecture](../explanations/architecture.
 | `/etc/claude-sandbox.conf` | r | Launch policy outside the writable workspace |
 | `/etc/claude-gitconfig` | r | Git identity, HTTPS rewrites and forge credential helpers |
 | `/etc/gitconfig` | r | Outer system config remains readable; ordinary Git calls ignore it through `GIT_CONFIG_SYSTEM=/dev/null` |
-| `~/.claude/`, `~/.claude.json` | rw | Claude's login, settings, hooks and memory; Claude sessions only |
+| `~/.claude/`, `~/.claude.json` | rw | Claude's login, settings, hooks and memory; Claude and T3 Code sessions only |
+| `~/.t3/` | rw | T3 Code's threads, settings and worktrees; T3 Code sessions only. Container-local, so per project |
 | `~/.codex/` | rw | Codex's state; Codex sessions only. Its `packages` directory is masked |
 | `~/.pi/` | rw | Pi's state, including all configured provider credentials; Pi sessions only |
 | `~/.agents/skills/` | rw | Shared across agents and projects using the same terminal config; any agent can alter skills another later loads |
-| `/var/tmp/<agent>-agent/` | rw | The agent's temp root (`TMPDIR`; for Claude also `CLAUDE_CODE_TMPDIR`, including its scratchpad): `claude-agent`, `codex-agent` or `pi-agent`, only the running agent's. Container-local, so per project and visible from the outer shell. `/tmp` itself stays a private tmpfs |
+| `/var/tmp/<agent>-agent/` | rw | The agent's temp root (`TMPDIR`; for Claude also `CLAUDE_CODE_TMPDIR`, including its scratchpad): `claude-agent`, `codex-agent`, `pi-agent` or `t3-agent`, only the running agent's. Container-local, so per project and visible from the outer shell. `/tmp` itself stays a private tmpfs |
 | `~/.cache/` | rw | Tool caches, if present |
 | `~/.config/{gh,glab-cli}/` | rw | Forge tokens, including named GitHub tokens and their repository cache under `gh/scoped/`; omitted with `no-forge`. Other `.config` directories remain hidden |
 | `~/.local/share/` | rw | Tool data and plugins. `applications/` and `claude/` are masked to keep Claude's runtime writes temporary |
@@ -28,6 +29,7 @@ home and runtime masks described in [Architecture](../explanations/architecture.
 | `/usr/libexec/claude-sandbox/` | r | Agent binaries, the sandbox's Python interpreter and venv, and shipped skills. Claude is also bound at `~/.local/bin/claude` |
 | Configured devices | rw | `allow-device` exposes hardware and its driver interface |
 | Network | — | Internet, DNS, gateway, allowed IPs and configured loopback relays; private networks otherwise blocked by default |
+| T3 Code's port | — | T3 Code sessions only: the server's port (3773, or `--port`) is relayed to the machine's `127.0.0.1`, for the browser |
 
 Agent state and shared skills persist through `/user-terminal-config` when
 mounted. Forge tokens stay in the project container. See

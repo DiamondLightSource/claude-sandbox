@@ -8,7 +8,7 @@ bootstrap (`.devcontainer/claude-sandbox/install.sh`, which fetches uv and
 provisions the interpreter) and the `install` shim, the three-line shims
 (`claude-shim`, `claude-sandbox-shim`), the integrity battery
 (`verify-sandbox-battery.sh`), the in-jail wrappers (`codex-launch`,
-`pi-run`), `container/entrypoint.sh`, and the end-to-end suites in
+`pi-run`, `t3-run`), `container/entrypoint.sh`, and the end-to-end suites in
 `tests/*.sh`. Don't port those to Python, and don't grow sandbox logic in
 them.
 

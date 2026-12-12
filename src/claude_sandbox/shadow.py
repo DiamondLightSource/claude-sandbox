@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import signal
+import socket
 import stat
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -27,10 +28,10 @@ from typing import NoReturn
 
 from . import jail, seccomp
 from .bwrap import (
-    ENTRY_POINTS,
     GITCONFIG_PATH,
     SHADOW_DIR,
     bwrap_build,
+    entry_points,
     inside,
     path_ahead_of_shadow,
 )
@@ -43,6 +44,7 @@ from .config import (
     model_port_ok,
     parse_config,
     resolve_workspace_root,
+    with_callback_port,
 )
 from .errors import SandboxError
 from .gitconfig import render_gitconfig
@@ -54,6 +56,7 @@ from .profiles import (
     agent_exec_argv,
     detect_agent,
     filter_chrome_args,
+    serving_port,
 )
 from .tools import (
     TOOL_PATH,
@@ -140,6 +143,8 @@ def run(
             " explicitly."
         )
     _check_real_binary(profile)
+    if profile.own_proc:
+        _check_own_proc(profile, env, host)
     check_entry_points(env)
 
     # configure_launch: the conf (env wins over it), then the git identity.
@@ -147,6 +152,10 @@ def run(
         env = parse_config(host.config_path, env)
     except OSError as e:
         _refuse(f"claude-sandbox: {host.config_path}: {e.strerror}")
+    port = 0 if verify else serving_port(profile, args)
+    if port:
+        _check_port_free(port, profile.label)
+        env = with_callback_port(env, port)
     config = Config.from_env(env)
     _check_local_model_port(config)
     write_gitconfig(host, env, no_forge=config.no_forge)
@@ -186,7 +195,7 @@ def run(
         terminal, launch_env = terminal_command(argv, env, host)
         term.pause(verify)
         if jailed:
-            jail.launch(config, launch_env, terminal)
+            jail.launch(config, launch_env, terminal, serving=port)
     finally:
         if resolv is not None:
             with suppress(OSError):
@@ -262,6 +271,11 @@ def _check_real_binary(profile: AgentProfile) -> None:
     """
     if not os.access(profile.real, os.X_OK):
         # A --minimal install (#101) leaves Codex and Pi out on purpose.
+        if profile.name == "t3":
+            _refuse(
+                "claude-sandbox: T3 Code is not installed.\n"
+                "  It is opt-in: re-run `./install` with WITH_T3=1."
+            )
         minimal = (
             ""
             if profile.name == "claude"
@@ -273,6 +287,12 @@ def _check_real_binary(profile: AgentProfile) -> None:
             "  Re-run `./install` from a fresh clone of claude-sandbox\n"
             "  (it fetches and relocates every supported agent it can reach)." + minimal
         )
+    for nested, _ in profile.nested:
+        if not os.access(nested, os.X_OK):
+            _refuse(
+                f"claude-sandbox: {profile.label} needs {nested}, which is missing."
+                " Re-run `./install`."
+            )
     shim = SHIM.encode()
     try:
         with open(profile.real, "rb") as f:
@@ -313,7 +333,7 @@ def entry_point_problems(path: str) -> list[tuple[str, str]]:
     that is anything but an empty mount point the guard left."""
     found: list[tuple[str, str]] = []
     for directory in path_ahead_of_shadow(path):
-        for name in ENTRY_POINTS:
+        for name in entry_points():
             entry = f"{directory}/{name}"
             try:
                 mode = os.lstat(entry).st_mode
@@ -479,6 +499,47 @@ def _has_entries(path: str) -> bool:
             return any(True for _ in it)
     except OSError:
         return False
+
+
+def _check_own_proc(profile: AgentProfile, env: Mapping[str, str], host: Host) -> None:
+    """Refuse, saying why, where the kernel will not mount a /proc in here.
+    bwrap would refuse too, with only "Can't mount proc"."""
+    # fmt: off
+    probe = [
+        _tool(host, "bwrap"), "--unshare-user", "--unshare-pid",
+        "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
+        "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--proc", "/proc", "--", "/usr/bin/true",
+    ]
+    # fmt: on
+    if output(probe, env)[0] != 0:
+        _refuse(
+            f"claude-sandbox: {profile.label} needs a /proc of its own, and the kernel"
+            " refuses one here.\n  It does that where the container engine masks parts"
+            " of /proc, as podman and docker\n  do by default. `claude-sandbox t3`"
+            " on the host makes a podman container without\n  those masks. If another"
+            " command made this one, run this once on the host:\n\n"
+            "    claude-sandbox --recreate t3\n\n"
+            "  (forge logins must be re-done). In your own devcontainer, add\n"
+            '  "--security-opt=unmask=/proc/*" to runArgs. The jail applies the masks'
+            " itself."
+        )
+
+
+def _check_port_free(port: int, label: str) -> None:
+    """Refuse a server's port that something already listens on. The relay
+    only warns, and the user's client would then open whatever is there:
+    another project's server, or another user's."""
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError as e:
+            _refuse(
+                f"claude-sandbox: {label} cannot use 127.0.0.1:{port}: {e.strerror}.\n"
+                "  If that is this container's own server, use it: one container"
+                " runs one.\n  If it is another project's, add --port N."
+            )
 
 
 def _check_local_model_port(config: Config) -> None:

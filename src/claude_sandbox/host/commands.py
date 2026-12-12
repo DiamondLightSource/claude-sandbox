@@ -12,6 +12,16 @@ from ..context import HOST, requires
 from . import launcher
 from .options import Options
 
+# T3 Code is opt-in. Where it is not installed, /usr/local/bin/t3 may be the
+# user's own command, which would run outside the jail, so the test is for a
+# file that only the sandbox installs.
+T3_SCRIPT = (
+    f"[ -x {launcher.T3_RUN} ] ||"
+    ' { echo "claude-sandbox: this image has no T3 Code: build one'
+    ' with WITH_T3=1 and set CLAUDE_SANDBOX_IMAGE to it." >&2; exit 1; };'
+    ' exec "$0" "$@"'
+)
+
 
 def options(ns: argparse.Namespace) -> Options:
     opts = ns.opts
@@ -53,6 +63,16 @@ def codex(ns: argparse.Namespace) -> int:
 def pi(ns: argparse.Namespace) -> int:
     """a sandboxed Pi session"""
     return agent(ns, "pi")
+
+
+@requires(HOST)
+def t3(ns: argparse.Namespace) -> int:
+    """a sandboxed T3 Code server (image built WITH_T3=1)"""
+    opts = options(ns)
+    opts.unmask_proc = True
+    args = opts.tail
+    command = [launcher.SH, "-c", T3_SCRIPT, f"{launcher.IN_CONTAINER}/t3", *args]
+    return session(ns, command, pause=True)
 
 
 @requires(HOST)

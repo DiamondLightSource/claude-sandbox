@@ -34,6 +34,7 @@ MOUSE_RESET = "\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015
 # Programs run inside the container are named by absolute path (ADR 26: no
 # executable found through PATH): the sandbox's own commands, and the shell.
 IN_CONTAINER = "/usr/local/bin"
+T3_RUN = "/usr/libexec/claude-sandbox/t3-run"
 SH = "/bin/sh"
 # The image's root-owned interpreter, which runs host/sessions.py inside.
 PYTHON = "/usr/libexec/claude-sandbox/venv/bin/python"
@@ -261,6 +262,7 @@ class Launcher:
         self.version = version(env)
         uvx = env.get("CLAUDE_SANDBOX_LAUNCHER") == "uvx"
         self.self_name = "uvx claude-sandbox" if uvx else "claude-sandbox"
+        self.recreate = f"{self.self_name} --recreate" + " t3" * opts.unmask_proc
         self.image = env.get("CLAUDE_SANDBOX_IMAGE") or IMAGE
         self.engine = env.get("CLAUDE_SANDBOX_ENGINE") or "podman"
         home = env.get("HOME") or os.path.expanduser("~")
@@ -344,8 +346,11 @@ class Launcher:
                 note("pin", f"pipx install --force claude-sandbox=={img_ver}")
         else:
             say(f"launcher v{self.version} is newer than the local image (v{img_ver})")
-            note("pull", f"{self.engine} pull {self.image}")
-            note("rebuild", f"{self.self_name} --recreate")
+            if self.image.startswith("localhost/"):  # built here: no registry
+                note("build", f"build {self.image} again, or ignore this")
+            else:
+                note("pull", f"{self.engine} pull {self.image}")
+            note("rebuild", self.recreate)
         self.warned = True
 
     # --- clean --------------------------------------------------------------
@@ -426,6 +431,10 @@ class Launcher:
             "-e", f"CLAUDE_SANDBOX_TAG={self.tag}",
         ]  # fmt: skip
         engine = basename(self.engine)
+        # The jail masks /proc itself then (bwrap.py). Podman only: rootless, so
+        # this container's root has no more than the user's rights over it.
+        if o.unmask_proc and engine == "podman":
+            args += ["--security-opt", "unmask=/proc/*"]
         if o.gpu:
             if engine == "podman":
                 args += ["--device", "nvidia.com/gpu=all"]
@@ -520,6 +529,8 @@ class Launcher:
 
     def create(self) -> None:
         os.makedirs(self.shared, exist_ok=True)
+        if self.opts.unmask_proc:
+            self.require_t3()
         self.must(*self.create_args())
         say(f"created {self.name}")
         note("image", self.image)
@@ -529,13 +540,23 @@ class Launcher:
                 f"did not mount {self.skipped_parent}: it contains your home directory"
             )
 
+    def require_t3(self) -> None:
+        """Refuse before there is a container: one made for T3 Code has no
+        engine masks over /proc, and an image without T3 Code may be too old
+        to bring its own, for the sessions that would reuse the container."""
+        run = ("run", "--rm", "--network=none", "--entrypoint", "/usr/bin/test")
+        if self.call(*run, self.image, "-x", T3_RUN):
+            say(f"{self.image} has no T3 Code")
+            note("needs", "an image built WITH_T3=1, named in CLAUDE_SANDBOX_IMAGE")
+            raise SystemExit(1)
+
     def reuse(self) -> None:
         """Say what an existing container ignores or lacks; one line if nothing."""
         if not self.is_keeper(self.name):
             say(f"{self.name} does not have the expected keeper command")
             note(
                 "rebuild",
-                f"{self.self_name} --recreate  (forge logins must be re-done)",
+                f"{self.recreate}  (forge logins must be re-done)",
             )
             raise SystemExit(1)
         say(f"reusing {self.name}")
@@ -564,7 +585,7 @@ class Launcher:
             )
             rebuild = True
         if rebuild:
-            note("rebuild", f"{self.self_name} --recreate")
+            note("rebuild", self.recreate)
 
     def bash_era(self) -> tuple[bool, str]:
         """Whether the container was made from an image older than 5.0, and

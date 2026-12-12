@@ -446,25 +446,36 @@ class _Outer:
 
 
 def launch(
-    config: Config, env: Mapping[str, str], command: Sequence[str], *, ops: Ops = OS
+    config: Config,
+    env: Mapping[str, str],
+    command: Sequence[str],
+    *,
+    serving: int = 0,
+    ops: Ops = OS,
 ) -> NoReturn:
     """Run ``command`` in the egress jail and exit with its status.
 
     ``env`` is the launch environment, ``CLAUDE_SANDBOX_JAIL_RESOLV``
     included when ``stage_dns`` staged a file; that file is removed on exit.
+    ``serving`` is the callback port the command serves its own client on,
+    which unlike the others it cannot do without.
     Exits 1, without starting ``command``, on any setup failure; 130 on
     INT; 143 on TERM or HUP; otherwise the holder's status.
     """
-    raise SystemExit(_launch(config, env, command, ops))
+    raise SystemExit(_launch(config, env, command, ops, serving))
 
 
 def _launch(
-    config: Config, env: Mapping[str, str], command: Sequence[str], ops: Ops
+    config: Config,
+    env: Mapping[str, str],
+    command: Sequence[str],
+    ops: Ops,
+    serving: int,
 ) -> int:
     signals = Signals()
     state = _Outer(Relays(env, ops, signals))
     try:
-        return _start(config, env, command, ops, signals, state)
+        return _start(config, env, command, ops, signals, state, serving)
     except JailError as e:
         _say(f"claude-sandbox: egress jail {e}")
         return 1
@@ -490,6 +501,7 @@ def _start(
     ops: Ops,
     signals: Signals,
     state: _Outer,
+    serving: int,
 ) -> int:
     # Fail-closed: no unjailed fallback. The messages deliberately do not
     # name the CLAUDE_SANDBOX_EGRESS_JAIL=0 escape hatch.
@@ -545,13 +557,17 @@ def _start(
         # Outer ends of the callback relays (ADR 21), which LISTEN on the
         # outer 127.0.0.1 and so can collide with a second session or an
         # unwrapped agent. Fail soft: warn and carry on. The holder waits
-        # only on the ports that started.
+        # only on the ports that started. Not for a server's own port: its
+        # user would open, and give a pairing code to, whoever holds it.
         if inbound:
             ss = need("ss", "(iproute2) for loopback relays")
             started: list[str] = []
             for port in inbound:
                 in_use = partial(relays.listening, ss, port)
-                if in_use():
+                taken = in_use()
+                if taken and port == str(serving):
+                    raise JailError(f"— 127.0.0.1:{port} is already in use")
+                if taken:
                     _say(
                         f"claude-sandbox: callback-port {port} is already in use on"
                         " this host; browser logins on that port will not reach this"
@@ -561,6 +577,8 @@ def _start(
                 argv = tcp_to_unix(socat, port, f"{relay_dir}/in-{port}.sock")
                 if relays.start(argv, in_use):
                     started.append(port)
+                elif port == str(serving):
+                    raise JailError(f"— the relay for port {port} failed to start")
                 else:
                     _say(
                         f"claude-sandbox: callback-port {port} relay failed to start;"

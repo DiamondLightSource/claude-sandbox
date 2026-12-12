@@ -9,7 +9,8 @@ here, never by touching the argv builder.
 Standard library only: this module is on the launch path (ADR 26).
 """
 
-from collections.abc import Iterable, Mapping
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .errors import SandboxError
@@ -59,6 +60,15 @@ class AgentProfile:
     tmpdir: str = ""  # container-local temp root bound rw, or empty
     # Env vars pointed at ``tmpdir`` when it is bound.
     tmpdir_env: tuple[str, ...] = ("TMPDIR",)
+    # Other agents this one starts inside its own jail: (real binary, path
+    # under $HOME), each bound read-only where the recursion guard execs it.
+    nested: tuple[tuple[str, str], ...] = ()
+    # A server: the loopback port it listens on unless --port says otherwise,
+    # relayed to the outer loopback for its client (0: not a server).
+    serve_port: int = 0
+    # A /proc of the jail's own PID namespace, for an agent that looks its own
+    # processes up there. The others see the container's, read-only.
+    own_proc: bool = False
 
 
 PROFILES: Mapping[str, AgentProfile] = {
@@ -146,6 +156,36 @@ PROFILES: Mapping[str, AgentProfile] = {
         # Claude's reason, through TMPDIR: Node's os.tmpdir() reads it.
         tmpdir="/var/tmp/pi-agent",
     ),
+    # T3 Code's server, not an agent itself: it starts Claude, terminals,
+    # project scripts and git, so the whole server is jailed and all of them
+    # inherit the jail. Its page is opened outside, over one relayed port
+    # (docs/how-to/use-t3-code.md).
+    "t3": AgentProfile(
+        name="t3",
+        # Checks the sandbox and the managed policy, then starts t3-dist/t3.
+        real=f"{LIBEXEC}/t3-run",
+        inner_rel="",
+        bind_back=False,
+        # ~/.claude first: it holds the login, so it is what the persistence
+        # check is about. ~/.t3 (threads, settings, worktrees) stays in the
+        # project's container; it is not shared between projects.
+        home_dirs=(".claude", ".t3"),
+        home_files=(".claude.json",),
+        home_tmpfs=(),
+        skills_rel=".claude/skills",
+        # The nested launch of Claude injects --no-chrome and strips --chrome.
+        inject=(),
+        filter_chrome=False,
+        setenv=(),
+        label="T3 Code",
+        tmpdir="/var/tmp/t3-agent",
+        tmpdir_env=("TMPDIR", "CLAUDE_CODE_TMPDIR"),
+        nested=((f"{LIBEXEC}/claude", ".local/bin/claude"),),
+        serve_port=3773,
+        # It finds itself and what it starts by PID, and exits if it cannot.
+        # A container whose /proc is masked cannot have one (use-t3-code.md).
+        own_proc=True,
+    ),
 }
 
 
@@ -163,10 +203,32 @@ def detect_agent(argv0: str, override: str = "") -> str:
             return override
         raise SandboxError(
             f"claude-sandbox: unknown CLAUDE_SANDBOX_AGENT '{override}'"
-            " (expected: claude, codex, pi)."
+            f" (expected: {', '.join(PROFILES)})."
         )
     base = argv0.rpartition("/")[2]
-    return base if base in ("codex", "pi") else "claude"
+    return base if base in PROFILES else "claude"
+
+
+def serving_port(profile: AgentProfile, args: Sequence[str]) -> int:
+    """The port a server profile will listen on, or 0 when this launch does
+    not serve (another profile, or a subcommand such as ``t3 policy show``).
+
+    t3-run makes the same choice: no arguments, ``serve``, ``start`` or
+    options first mean serve, and it refuses a folder, which T3 would serve. A
+    port that is not a number is left for T3 to refuse.
+    """
+    if not profile.serve_port or (
+        args and args[0] not in ("serve", "start") and not args[0].startswith("-")
+    ):
+        return 0
+    port = str(profile.serve_port)
+    for i, arg in enumerate(args):
+        if arg == "--port" and i + 1 < len(args):
+            port = args[i + 1]
+        elif arg.startswith("--port="):
+            port = arg.removeprefix("--port=")
+    ok = re.fullmatch(r"[0-9]{1,5}", port) and 1 <= int(port) <= 65535
+    return int(port) if ok else 0
 
 
 def filter_chrome_args(args: Iterable[str]) -> list[str]:

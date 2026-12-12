@@ -138,6 +138,8 @@ TREE = {
             "pi-run",
             "pi-sandbox-tag.ts",
             "pi-system.md",
+            "t3-policy.json",
+            "t3-run",
             "verify-sandbox-battery.sh",
         )
     ),

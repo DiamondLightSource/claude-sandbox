@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "organization": "claude-sandbox",
+  "supportUrl": "https://diamondlightsource.github.io/claude-sandbox/how-to/use-t3-code.html",
+  "settings": {
+    "enableAgentBrowserAccess": { "value": false, "locked": true }
+  },
+  "limits": {
+    "clients": ["local-browser"],
+    "connect": false,
+    "linkedEnvironments": false,
+    "previewTunnel": false,
+    "webhookTasks": false,
+    "browserCookieImport": false,
+    "telemetry": false,
+    "providers": {
+      "allowedDrivers": ["claudeAgent"],
+      "instances": {
+        "claudeAgent": {
+          "locked": true,
+          "binaryPath": "/usr/local/bin/claude"
+        }
+      }
+    },
+    "updates": { "mode": "off" }
+  }
+}
