@@ -12,7 +12,7 @@ not a complete proof against every attack on that interface.
 | Setuid escalation blocked | `NO_NEW_PRIVS` (set by bwrap before exec) | check 02 |
 | Home credentials masked | `--tmpfs /root`, then selected agent state, shared skills, forge stores and tool data bound back | check 03 |
 | Host env vars scrubbed | `--clearenv` + explicit allow-list | checks 04, 05 |
-| Launching environment unreadable through `/proc` | bwrap itself started with an empty environment (`exec -c`) | CI only (`tests/python/test_shadow.py`) |
+| Launching environment unreadable through `/proc` | bwrap itself started with an empty environment (`exec -c`) | check 25 |
 | No effective capabilities | `--cap-drop ALL` | check 06 |
 | PID namespace (kill/ptrace scoping) | `--unshare-pid` | check 07 |
 | SysV IPC namespace | `--unshare-ipc` | check 08 |
@@ -26,7 +26,7 @@ not a complete proof against every attack on that interface.
 | Curated gitconfig in effect | `GIT_CONFIG_GLOBAL=/etc/claude-gitconfig`, `GIT_CONFIG_SYSTEM=/dev/null` | check 16 |
 | Chrome browser-extension RPC channel disabled | shadow injects `--no-chrome` and strips user `--chrome` so Claude Code never writes its `NativeMessagingHosts` manifest | check 03 (regression manifests as browser dirs under `~/.config`) |
 | Entry-point names stay the shadow's (Invariant 1) | `--ro-bind /dev/null` over `claude`, `codex`, `pi` and `claude-sandbox` in each writable `PATH` directory ahead of `/usr/local/bin`, and a launch-time refusal when one is present there | check 22 |
-| Lateral-movement egress isolation | netns + `pasta` routing allowlist around bwrap; blocks RFC1918, CGNAT, connected subnets and link-local ({ref}`adr-network-egress-jail`) | checks 19–20 inspect blackhole routes and representative destinations; a disabled jail is reported as a pass with a note |
+| Lateral-movement egress isolation | netns + `pasta` routing allowlist around bwrap; blocks RFC1918, CGNAT, connected subnets and link-local ({ref}`adr-network-egress-jail`) | checks 19–20 inspect blackhole routes and representative destinations; check 24 sends real traffic; a disabled jail is reported as a pass with a note |
 | Sockets that bypass the egress jail (`AF_VSOCK` to a VM's host, and every family but Unix, IP and netlink) | `--seccomp`, with a generated filter ({ref}`adr-socket-filter`) | check 23 |
 | Launch code cannot be redirected | not a bwrap primitive: the shim runs `/usr/libexec/claude-sandbox/venv/bin/python -I` by absolute path, and the launch path runs its tools from fixed system directories | CI only (`tests/python/test_hijack.py`) |
 

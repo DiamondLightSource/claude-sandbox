@@ -17,7 +17,8 @@ claude-sandbox verify --agent pi
 
 The selected profile uses the normal workspace, configuration, mounts and
 network jail. Its agent must be installed, but is not started. Inside an
-existing sandbox, `claude-sandbox verify` checks that current sandbox instead.
+existing sandbox, `claude-sandbox verify` checks that current sandbox instead,
+without checks 24–25: they need listeners and a test variable set up outside.
 
 ## Read the result
 

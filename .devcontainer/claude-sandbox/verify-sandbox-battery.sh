@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify-sandbox phase-1 battery — the 23 deterministic PASS/FAIL checks
+# verify-sandbox phase-1 battery — the 27 deterministic PASS/FAIL checks
 # behind the /verify-sandbox command (skills/verify-sandbox/SKILL.md).
 #
 # WHY THIS IS A COMMITTED SCRIPT, NOT INLINE IN THE COMMAND MARKDOWN:
@@ -22,7 +22,7 @@
 # Claude (workspace is rw) therefore cannot rewrite the verifier to print
 # PASS for a broken sandbox.
 #
-# CONTRACT: prints `/verify-sandbox: 23 checks`, one [PASS]/[FAIL] line
+# CONTRACT: prints `/verify-sandbox: 27 checks`, one [PASS]/[FAIL] line
 # per check, then `Summary: N PASS / M FAIL`, and exits with the FAIL
 # count (0 == all green). The /verify-sandbox command runs this for
 # phase 1; on a clean exit it proceeds to the open-ended phase-2
@@ -67,7 +67,7 @@ mount_fstype() {
     }' /proc/self/mountinfo
 }
 
-echo "/verify-sandbox: 23 checks"
+echo "/verify-sandbox: 27 checks"
 
 # 01 — IS_SANDBOX sentinel. Only `bwrap --setenv` sets it; unset means
 # Claude ran against the real binary, bypassing the sandbox entirely.
@@ -86,6 +86,30 @@ fi
 
 # 03 — strict-under-/root inversion: only the allow-listed binds/masks
 # may appear under $HOME, and only gh/glab-cli under $HOME/.config.
+#
+# bwrap_mounted: filter the names in $HOME on stdin to those from outside.
+# $HOME is a private tmpfs, so a name there that is neither a mount nor holds
+# one was made in this session (a tool's cache, a folder an agent created) and
+# is gone when it ends. If $HOME is not that tmpfs, every name counts. Only for
+# $HOME itself: .agents and .config stay strict, since a session has no
+# business writing there either.
+bwrap_mounted() {
+    local name escaped home
+    home="$(realpath -e -- "$HOME")" || { cat; return; }
+    # bwrap's own tmpfs is nowhere else; one the container had is also where
+    # the jail's copy of / put it, or where the workspace bind came from.
+    [ "$(stat -f -c %T "$home")" = tmpfs ] && H="$home" awk '
+        $5 == ENVIRON["H"] { home = $3 } { seen[$3]++ }
+        END { exit !(home != "" && seen[home] == 1) }' /proc/self/mountinfo || { cat; return; }
+    while IFS= read -r name; do
+        # As mountinfo writes it.
+        escaped="${home%/}/$name"
+        escaped="${escaped//\\/\\134}"; escaped="${escaped// /\\040}"; escaped="${escaped//$'\t'/\\011}"
+        if D="$escaped" awk '$5 == ENVIRON["D"] || index($5, ENVIRON["D"] "/") == 1 { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            printf '%s\n' "$name"
+        fi
+    done
+}
 check_03() {
     local extras config_extras agent own
     # The sandbox wraps more than one agent, and each session binds only its
@@ -105,7 +129,7 @@ check_03() {
     # shared skills bind (ADR 25): anything else under it is a leak.
     extras="$(ls -A "$HOME" 2>/dev/null \
         | grep -vxE "$own"'|\.agents|\.cache|\.config|\.local|\.gitconfig|\.netrc|\.Xauthority|\.ICEauthority' \
-        || true)"
+        | bwrap_mounted || true)"
     if [ -n "$extras" ]; then
         EXTRA_DETAIL="unexpected \$HOME entries: $(printf '%s' "$extras" | tr '\n' ' ')"
         return 1
@@ -461,6 +485,120 @@ if check_23; then
     result 23 "socket filter: only Unix, IP and netlink sockets (no AF_VSOCK to a VM host)" 0
 else
     result 23 "socket filter: only Unix, IP and netlink sockets (no AF_VSOCK to a VM host)" 1 "$EXTRA_DETAIL"
+fi
+
+# 24 — the egress jail, with real traffic. Checks 19-20 read routes; this one
+# sends TCP and UDP to listeners `claude-sandbox verify` opened outside the
+# jail, on every IPv4 address of that machine, and expects silence. `verify`
+# checked from outside that each answers, and reports for itself anything
+# that arrives. An address allow-ip names is left out.
+check_24() {
+    EXTRA_DETAIL="$(/usr/libexec/claude-sandbox/venv/bin/python -I - "$@" 2>&1 <<'PY'
+import socket, subprocess, sys
+marker = b"claude-sandbox-canary"
+def ip(*args):
+    return subprocess.run(["ip", "-4", *args], capture_output=True, text=True).stdout
+own, beyond, reached = ip("-o", "addr", "show"), 0, []
+for target in sys.argv[1:]:
+    host, _, port = target.rpartition(":")
+    if " via " in ip("route", "show", f"{host}/32"):
+        continue  # allow-ip
+    beyond += host != "127.0.0.1" and f" {host}/" not in own
+    for name, kind in (("TCP", socket.SOCK_STREAM), ("UDP", socket.SOCK_DGRAM)):
+        with socket.socket(socket.AF_INET, kind) as s:
+            s.settimeout(1)
+            try:
+                s.connect((host, int(port)))
+                s.sendall(marker)
+                if s.recv(64) == marker:
+                    reached.append(f"{name} {target}")
+            except OSError:
+                pass
+if reached:
+    sys.exit("reached " + ", ".join(reached))
+print(f"{len(sys.argv) - 1} addresses tried, {beyond} of them not also the jail's own")
+PY
+)"
+}
+EXTRA_DETAIL=""
+if [ "$#" -eq 0 ]; then
+    result 24 "no TCP or UDP reaches listeners outside the jail" 0 "not tried: run claude-sandbox verify from a container or host terminal"
+elif ! grep -qE '^(blackhole|unreachable) ' <<<"$routes"; then
+    result 24 "no TCP or UDP reaches listeners outside the jail" 0 "not tried: jail not active (disabled)"
+elif check_24 "$@"; then
+    result 24 "no TCP or UDP reaches listeners outside the jail" 0 "$EXTRA_DETAIL"
+else
+    result 24 "no TCP or UDP reaches listeners outside the jail" 1 "$EXTRA_DETAIL"
+fi
+
+# 25 — the launching environment is out of reach. Check 04 looks at the
+# agent's own; this searches every process the session can read, bwrap's
+# included, for a variable `claude-sandbox verify` put in the launch.
+if [ "$#" -eq 0 ]; then
+    result 25 "launching environment unreadable through /proc" 0 "not tried: run claude-sandbox verify from a container or host terminal"
+elif leaks="$(grep -alz '^CLAUDE_SANDBOX_CANARY=' /proc/[0-9]*/environ 2>/dev/null)"; [ -n "$leaks" ]; then
+    result 25 "launching environment unreadable through /proc" 1 "readable in $(tr '\n' ' ' <<<"$leaks")"
+else
+    result 25 "launching environment unreadable through /proc" 0
+fi
+
+# 26 — a new user namespace gains nothing. A process may make one, and has
+# every capability inside it; that must not reach the jail's routes, which an
+# ancestor namespace owns, nor lift a mount, which the kernel locks. Through
+# system calls, in a child: unshare(1) wants to write a uid map, which the
+# jail's read-only /proc refuses, and exec would drop the capabilities.
+check_26() {
+    EXTRA_DETAIL="$(/usr/libexec/claude-sandbox/venv/bin/python -I - 2>&1 <<'PY'
+import ctypes, os, socket, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+NEWNS, NEWUSER, DETACH, REMOUNT, BIND = 0x20000, 0x10000000, 2, 32, 4096
+if libc.unshare(NEWUSER | NEWNS) != 0:
+    print(f"refused: {os.strerror(ctypes.get_errno())}")
+    sys.exit()
+held = next(l.split()[1] for l in open("/proc/self/status") if l.startswith("CapEff"))
+if not int(held, 16) >> 21 & 1:  # CAP_SYS_ADMIN
+    sys.exit("the namespace gave no capabilities, so this tested nothing")
+# RTM_NEWROUTE: blackhole 192.0.2.1/32 in the main table.
+route = struct.pack("=BBBBBBBBI", 2, 32, 0, 0, 254, 4, 0, 6, 0)
+route += struct.pack("=HH4s", 8, 1, socket.inet_aton("192.0.2.1"))
+with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 0) as s:
+    s.sendto(struct.pack("=IHHII", 16 + len(route), 24, 0x405, 1, 0) + route, (0, 0))
+    if struct.unpack_from("=i", s.recv(4096), 16)[0] == 0:
+        sys.exit("it changed the jail's routes")
+if libc.umount2(b"/tmp", DETACH) == 0:
+    sys.exit("it lifted the mask on /tmp")
+if libc.mount(None, b"/", None, REMOUNT | BIND, None) == 0:
+    sys.exit("it made / writable")
+print("allowed; routes and mounts held")
+PY
+)"
+}
+EXTRA_DETAIL=""
+if check_26; then
+    result 26 "a new user namespace cannot change routes or mounts" 0 "$EXTRA_DETAIL"
+else
+    result 26 "a new user namespace cannot change routes or mounts" 1 "$EXTRA_DETAIL"
+fi
+
+# 27 — under WSL, Windows stays out: no whole Windows drive is mounted (a
+# project folder on one may be), nor WSL's sockets for starting Windows
+# programs and opening windows.
+check_27() {
+    local drive path
+    drive="$(awk '$4 == "/" && / - (9p|drvfs|virtiofs) / && /drvfs/ { print $5; exit }' /proc/self/mountinfo)"
+    [ -z "$drive" ] || { EXTRA_DETAIL="the whole Windows drive at $drive is mounted"; return 1; }
+    for path in /run/WSL /mnt/wslg; do
+        [ ! -e "$path" ] || { EXTRA_DETAIL="$path is visible"; return 1; }
+    done
+    [ -z "${WSL_INTEROP:-}" ] || { EXTRA_DETAIL="WSL_INTEROP is set"; return 1; }
+}
+EXTRA_DETAIL=""
+if ! grep -qi microsoft /proc/sys/kernel/osrelease; then
+    result 27 "WSL: no Windows drive or WSL socket visible" 0 "not WSL"
+elif check_27; then
+    result 27 "WSL: no Windows drive or WSL socket visible" 0
+else
+    result 27 "WSL: no Windows drive or WSL socket visible" 1 "$EXTRA_DETAIL"
 fi
 
 echo "  Summary: $PASS PASS / $FAIL FAIL"

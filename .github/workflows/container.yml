@@ -187,6 +187,13 @@ jobs:
             --security-opt label=disable \
             --device /dev/net/tun \
             claude-sandbox:test bash /opt/claude-sandbox/tests/jail_python.sh
+          # Proof that the battery can fail: one defence removed at a time.
+          podman run --rm -t --cap-add NET_ADMIN \
+            --security-opt seccomp=unconfined \
+            --security-opt apparmor=unconfined \
+            --security-opt label=disable \
+            --device /dev/net/tun \
+            claude-sandbox:test bash /opt/claude-sandbox/tests/battery_negative.sh
 
       - name: "Test: Pi streams a local tool call through the sandbox"
         run: |

@@ -60,7 +60,7 @@ bash tests/codex_launch.sh
 
 `tests/launcher.sh` and `tests/doctor.sh` drive the `claude-sandbox`
 command as a black box; `pytest` runs them (`tests/python/test_bash_suites.py`).
-`tests/entry_guard.sh`, `tests/jail_python.sh` and
+`tests/entry_guard.sh`, `tests/battery_negative.sh`, `tests/jail_python.sh` and
 `tests/pi_e2e.sh` run inside this repository's image, as
 `.github/workflows/container.yml` starts it; each file's header gives the
 command.

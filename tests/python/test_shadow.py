@@ -322,6 +322,9 @@ def test_sandbox_verify_runs_the_battery_without_the_persistence_check(
     assert argv[-2:] == ["/bin/bash", VERIFY_BATTERY]
     assert capsys.readouterr().err == ""
     assert fx.refused("--sandbox-verify", "x") == 2
+    assert fx.refused("--sandbox-verify", "10.0.0.1:80", "--help") == 2
+    argv = bwrap_argv(fx.run("--sandbox-verify", "10.0.0.1:80"))
+    assert argv[-3:] == ["/bin/bash", VERIFY_BATTERY, "10.0.0.1:80"]
 
 
 def test_refusals_before_launch(

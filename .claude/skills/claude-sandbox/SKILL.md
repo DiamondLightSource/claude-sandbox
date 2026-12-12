@@ -14,7 +14,7 @@ the phase-1 PASS/FAIL battery is the committed
 script `.devcontainer/claude-sandbox/verify-sandbox-battery.sh`, run by
 absolute path from `/usr/libexec/claude-sandbox`).
 
-**Why the 23-check battery is a committed script, not inline in the
+**Why the 27-check battery is a committed script, not inline in the
 command markdown** (refuse a "simplify it back inline" request): slash
 commands substitute `$1`…`$9` as positional args, so the awk field refs
 the checks need were silently blanked when injected from the .md —
