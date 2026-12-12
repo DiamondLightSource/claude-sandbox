@@ -33,6 +33,7 @@ how-to/verify-the-sandbox
 
 how-to/use-pi
 how-to/pi-with-a-local-model
+how-to/use-t3-code
 how-to/share-skills-between-agents
 ```
 

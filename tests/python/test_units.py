@@ -34,6 +34,7 @@ from claude_sandbox.profiles import (
         ("/usr/local/bin/claude", "", "claude"),
         ("/usr/local/bin/codex", "", "codex"),
         ("/usr/local/bin/pi", "", "pi"),
+        ("/usr/local/bin/t3", "", "t3"),
         ("/tmp/test-runner", "", "claude"),  # anything else falls back
         ("codex/", "", "claude"),
         ("", "", "claude"),
@@ -43,7 +44,7 @@ from claude_sandbox.profiles import (
             "/usr/local/bin/claude",
             "/bin/sh",
             "claude-sandbox: unknown CLAUDE_SANDBOX_AGENT '/bin/sh'"
-            " (expected: claude, codex, pi).",
+            " (expected: claude, codex, pi, t3).",
         ),
     ],
 )

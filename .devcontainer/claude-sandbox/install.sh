@@ -25,6 +25,9 @@
 #                                    while they are not installed, and nodejs,
 #                                    and skips apt when nothing is missing.
 #   PI_VERSION=0.85.1                optional Pi release pin.
+#   WITH_T3=1                        also install T3 Code's server (off by
+#                                    default, --minimal or not).
+#   T3_VERSION=0.1.16                optional T3 Code release pin.
 #   STATUS=1                         force-overwrite the user-scope
 #                                    statusline script.
 set -euo pipefail

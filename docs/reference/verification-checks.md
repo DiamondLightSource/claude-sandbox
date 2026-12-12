@@ -18,7 +18,7 @@ installed under `/usr/libexec/claude-sandbox/`. Detailed rationale lives in
 | 04 | `GH_TOKEN` and `OPENAI_API_KEY` are empty |
 | 05 | `DISPLAY` is empty |
 | 06 | Effective capabilities (`CapEff`) are zero |
-| 07 | PID namespace is isolated, checked through `NSpid` nesting |
+| 07 | PID namespace is isolated, checked through `NSpid` nesting (for T3 Code, whose `/proc` is its own, through PID 1), and `/proc/keys` is masked |
 | 08 | The IPC namespace entry is present |
 | 09 | The UTS namespace entry is present |
 | 10 | `/dev` is a fresh `tmpfs`/`devtmpfs` mount |
@@ -33,7 +33,7 @@ installed under `/usr/libexec/claude-sandbox/`. Detailed rationale lives in
 | 19 | Network routes contain the required RFC1918/CGNAT blackholes and a default route |
 | 20 | Representative blocked destinations have no forwardable route; the gateway remains routable |
 | 21 | Codex's writable `packages` binary cache is masked or absent; other profiles pass with a note |
-| 22 | Each entry-point name (`claude`, `codex`, `pi`, `claude-sandbox`) in a writable `PATH` directory ahead of the shadow is a read-only, non-executable mount point; passes with a note when there is none |
+| 22 | Each entry-point name (`claude`, `codex`, `pi`, `claude-sandbox`, and `t3` where installed) in a writable `PATH` directory ahead of the shadow is a read-only, non-executable mount point; passes with a note when there is none |
 | 23 | Only Unix, IPv4, IPv6 and netlink sockets can be created; other families, `AF_VSOCK` among them, are refused by the seccomp filter ({ref}`adr-socket-filter`) |
 | 24 | TCP and UDP sent to listeners outside the jail, on every IPv4 address of that machine, reach none of them |
 | 25 | A variable in the launching environment cannot be read from any process through `/proc` |

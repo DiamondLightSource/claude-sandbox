@@ -3,6 +3,7 @@
 What ``install.sh``'s bootstrap hands over to, from the provisioned venv.
 ``--container-start`` and ``--probe-userns`` are the published image's
 entrypoint's share of the install (the steps an image build skips).
+``--t3-only`` adds T3 Code to a finished install, for an image layer of its own.
 The environment carries the installer's settings (``INSTALL_PREFIX``,
 ``WITH_CODEX``, ..., listed in ``install.sh``);
 ``TREE`` is the clone, or the wheel's bundled tree, being installed.
@@ -26,6 +27,7 @@ def main(argv: list[str]) -> int:
     only = parser.add_mutually_exclusive_group()
     only.add_argument("--container-start", action="store_true")
     only.add_argument("--probe-userns", action="store_true")
+    only.add_argument("--t3-only", action="store_true")
     args = parser.parse_args(argv)
     try:
         layout, options = from_env(args.source.resolve(), os.environ)
@@ -36,7 +38,8 @@ def main(argv: list[str]) -> int:
         elif args.probe_userns:
             probe_userns_or_refuse(options)
         else:
-            install(layout, replace(options, image_build=args.image_build))
+            options = replace(options, image_build=args.image_build)
+            install(layout, options, t3_only=args.t3_only)
     except InstallError as exc:
         print(exc, file=sys.stderr)
         return exc.code

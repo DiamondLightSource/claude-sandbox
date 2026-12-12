@@ -24,7 +24,7 @@ from .pi_local import pi_local as configure_pi
 
 REPO_URL = "https://github.com/DiamondLightSource/claude-sandbox"
 
-AGENTS = ("claude", "codex", "pi")
+AGENTS = ("claude", "codex", "pi", "t3")
 # Only the published image has this; it is updated by pulling a new image.
 IMAGE_INSTALL = "/opt/claude-sandbox"
 
@@ -111,7 +111,11 @@ def verify(ns: argparse.Namespace) -> int:
     """run the isolation battery directly (no agent login needed)"""
     if context.current() is JAIL:
         return _exec("/bin/bash", [f"{LIBEXEC}/verify-sandbox-battery.sh"])
-    return canaries.run([f"/usr/local/bin/{ns.agent}", "--sandbox-verify"])
+    shadow = f"/usr/local/bin/{ns.agent}"
+    if ns.agent == "t3" and not os.access(f"{LIBEXEC}/t3-run", os.X_OK):
+        print("claude-sandbox: T3 Code is not installed here.", file=sys.stderr)
+        return 1
+    return canaries.run([shadow, "--sandbox-verify"])
 
 
 @requires(CONTAINER, JAIL, forward_from=HOST)

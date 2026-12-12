@@ -139,6 +139,12 @@ class Config:
         )
 
 
+def with_callback_port(env: Mapping[str, str], port: int) -> dict[str, str]:
+    """``env`` with ``port`` added to the callback relays (ADR 21)."""
+    listed = env.get(CALLBACK_PORTS, "")
+    return {**env, CALLBACK_PORTS: f"{listed}\n{port}" if listed else str(port)}
+
+
 def lines(text: str) -> list[str]:
     """Non-empty lines: an accumulated list's entries."""
     return [line for line in text.split("\n") if line]

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Root-owned entry point for T3 Code's server. The server runs agents,
+# terminals, project scripts and git itself, so it must never run outside the
+# jail, nor without the managed policy that turns its remote access off.
+set -euo pipefail
+if [ "${IS_SANDBOX:-}" != 1 ] || [ "${IS_SANDBOX_AGENT:-}" != t3 ]; then
+    echo 'claude-sandbox: T3 Code must be started through the sandboxed t3 command.' >&2
+    exit 2
+fi
+real=/usr/libexec/claude-sandbox/t3-dist/t3
+if [ ! -x "$real" ]; then
+    echo 'claude-sandbox: T3 Code is not installed; re-run ./install with WITH_T3=1.' >&2
+    exit 1
+fi
+# T3 reads a missing policy as "no restrictions", so refuse instead. A policy
+# it cannot parse, or with a key it does not know, stops T3 by itself.
+policy=/etc/t3code/policy.json
+if [ ! -r "$policy" ]; then
+    echo "claude-sandbox: $policy is missing; re-run ./install with WITH_T3=1." >&2
+    exit 1
+fi
+export T3CODE_HOME="$HOME/.t3"
+# Serve unless another subcommand is named. profiles.serving_port makes the
+# same choice, to relay the port.
+case "${1:-}" in
+    '' | -*) ;;
+    serve | start) shift ;;
+    # T3's own subcommands, whatever folders the project has.
+    policy | project | service | app | theme | workflow) exec "$real" "$@" ;;
+    # T3 would serve this folder, on a port nothing relays.
+    . | .. | '~'* | */*)
+        echo "claude-sandbox: to open another folder, start t3 from it." >&2
+        exit 2
+        ;;
+    *) [ ! -d "$1" ] || { echo "claude-sandbox: to open $1, start t3 from it." >&2; exit 2; }
+        exec "$real" "$@" ;;
+esac
+port=(--port 3773)
+for arg in "$@"; do
+    case "$arg" in --port | --port=*) port=() ;; esac
+done
+# Have the project there when T3 Code's page opens. Left to choose, T3 offers ~,
+# which is the jail's temporary home. Adding it again is an error T3 names.
+if added="$("$real" project add "$PWD" 2>&1)" \
+        || [[ "$added" == *ProjectAlreadyExistsError* ]]; then
+    echo "claude-sandbox: T3 Code will open with the project $PWD." >&2
+else
+    echo "claude-sandbox: could not add the project; add $PWD in T3 Code." >&2
+fi
+echo "claude-sandbox: folders made elsewhere, such as in ~, are deleted when this" \
+    "server stops." >&2
+exec "$real" serve --host 127.0.0.1 "${port[@]}" "$@"

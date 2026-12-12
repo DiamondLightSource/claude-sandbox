@@ -52,6 +52,7 @@ case "${args[*]}" in
             esac
         done
         ;;
+    "run --rm --network=none --entrypoint /usr/bin/test "*" -x /usr/libexec/claude-sandbox/t3-run") [ -z "${FAKE_NO_T3:-}" ] ;;
     "run --rm --entrypoint find -v "*" /cache/venv-for "*) cat "$VENVS" 2>/dev/null ;;
     "ps -a --filter name=^claude-sandbox- --format {{.Names}}") cat "$PS" 2>/dev/null ;;
     "images --filter reference=*/diamondlightsource/claude-sandbox --format {{.Repository}}:{{.Tag}}") cat "$IMAGES" 2>/dev/null ;;
@@ -124,6 +125,14 @@ case "$(create_line)" in
     *) fail "host git config is not mounted separately read-only" ;;
 esac
 assert_not_contains "container git config remains writable" "$(create_line)" ":/root/.gitconfig:ro"
+
+# --- T3 Code's container has no engine masks over /proc; no other lacks them --
+run --; assert_parse 'engine masks kept by default' grep -Fvq 'unmask' <<< "$(create_line)"
+run -- t3; assert_parse 't3 container unmasked' grep -Fq -- '--security-opt unmask=/proc/* ' <<< "$(create_line)"
+run FAKE_NO_T3=1 -- t3; assert_eq 'no container from an image without T3 Code' '1 ' "$RC $(create_line)"
+assert_parse 'and it says so' grep -Fq 'has no T3 Code' <<< "$ERR"
+run -- t3; assert_parse 'nor a t3 of the user in a reused one' grep -Fq '[ -x /usr/libexec/claude-sandbox/t3-run ] ||' <<< "$(exec_line)"
+run CLAUDE_SANDBOX_ENGINE=docker -- t3; assert_parse 'podman only' grep -Fvq 'unmask' <<< "$(create_line)"
 
 run --; case "$(create_line)" in *"--network=host"*) pass ;; *) fail "host net not default: $(create_line)" ;; esac
 run -- --bridge; case "$(create_line)" in *"--network=host"*) fail "--bridge still host net" ;; *) pass ;; esac

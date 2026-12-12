@@ -22,6 +22,7 @@ on:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  T3_VERSION: 0.1.16
 
 jobs:
   build:
@@ -78,6 +79,8 @@ jobs:
           build-args: |
             LAUNCHER_VERSION=${{ env.LAUNCHER_VERSION }}
             CLAUDE_SANDBOX_VERSION=${{ github.ref_name }}
+            WITH_T3=1
+            T3_VERSION=${{ env.T3_VERSION }}
 
       - name: "Test: baked install is complete"
         run: |
@@ -205,6 +208,16 @@ jobs:
             -v "$RUNNER_TEMP/terminal-config:/user-terminal-config" \
             claude-sandbox:test bash /opt/claude-sandbox/tests/pi_e2e.sh
 
+      - name: "Test: T3 Code's server in the sandbox"
+        run: |
+          podman run --rm -t \
+            --security-opt seccomp=unconfined \
+            --security-opt apparmor=unconfined \
+            --security-opt label=disable \
+            --security-opt 'unmask=/proc/*' \
+            --device /dev/net/tun \
+            claude-sandbox:test bash /opt/claude-sandbox/tests/t3_e2e.sh
+
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -224,6 +237,8 @@ jobs:
           build-args: |
             LAUNCHER_VERSION=${{ env.LAUNCHER_VERSION }}
             CLAUDE_SANDBOX_VERSION=${{ github.ref_name }}
+            WITH_T3=1
+            T3_VERSION=${{ env.T3_VERSION }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest

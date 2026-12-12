@@ -46,6 +46,10 @@ CLAUDE_REAL = f"{LIBEXEC}/claude"
 CODEX_DIST = f"{LIBEXEC}/codex-dist"
 CODEX_REAL = f"{CODEX_DIST}/bin/codex"
 PI_DIST = f"{LIBEXEC}/pi-dist"
+T3_DIST = f"{LIBEXEC}/t3-dist"
+T3_POLICY = "/etc/t3code/policy.json"
+# The policy's organization: marks the file as this installer's.
+T3_POLICY_OWNER = "claude-sandbox"
 CODEX_MARKER = "# Managed by claude-sandbox — do not edit by hand."
 USER_STATUSLINE_COMMAND = "bash $HOME/.claude/statusline-command.sh"
 # What a .claude.json this installer creates holds: Claude's own installer
@@ -76,6 +80,7 @@ CLI_SOURCE = f"{_SCRIPTS}/claude-sandbox-shim"
 HELPER_FILES = (
     (f"{_SCRIPTS}/pi-run", f"{LIBEXEC}/pi-run", 0o755),
     (f"{_SCRIPTS}/pi-system.md", f"{LIBEXEC}/pi-system.md", 0o644),
+    (f"{_SCRIPTS}/t3-run", f"{LIBEXEC}/t3-run", 0o755),
 )
 # install_runtime_scripts.
 RUNTIME_FILES = (
@@ -90,14 +95,16 @@ RUNTIME_FILES = (
     # The jail's gh, first on its PATH (bwrap.GH_SHIM_DIR; ADR 29).
     (f"{_SCRIPTS}/gh-shim", f"{LIBEXEC}/bin/gh", 0o755),
 )
-# What only Codex or only Pi uses, which a minimal install leaves out while
-# that agent is not installed. The shadow keeps all three names either way.
+# What only one agent uses, left out while that agent is not wanted (T3 Code
+# is opt-in). The shadow keeps the first three names either way; `t3` it takes
+# only with T3 Code, since it may be a command of the user's own.
 CODEX_ONLY = (f"{LIBEXEC}/codex-launch",)
 PI_ONLY = (
     f"{LIBEXEC}/pi-run",
     f"{LIBEXEC}/pi-system.md",
     f"{LIBEXEC}/pi-sandbox-tag.ts",
 )
+T3_ONLY = (f"{LIBEXEC}/t3-run",)
 
 
 class InstallError(RuntimeError):
@@ -138,7 +145,8 @@ class Options:
     ``CLAUDE_SANDBOX_INSTALLER``,
     ``STATUS=1``, ``CLAUDE_SANDBOX_SMOKE``, ``WITH_CODEX``,
     ``WITH_PI``, ``PI_VERSION`` and ``CLAUDE_SANDBOX_MINIMAL`` (the install
-    shim's ``--minimal``, which implies ``WITH_CODEX=0 WITH_PI=0``);
+    shim's ``--minimal``, which implies ``WITH_CODEX=0 WITH_PI=0``),
+    ``WITH_T3`` (off unless ``1``, with ``--minimal`` too) and ``T3_VERSION``;
     ``image_build`` is ``--image-build``."""
 
     version: str
@@ -149,6 +157,8 @@ class Options:
     with_codex: bool = True
     with_pi: bool = True
     pi_version: str = "latest"
+    with_t3: bool = False
+    t3_version: str = "latest"
     minimal: bool = False
     now: Callable[[], time.struct_time] = field(default=time.localtime)
 
@@ -179,6 +189,8 @@ def from_env(source: Path, env: Mapping[str, str]) -> tuple[Layout, Options]:
         with_codex=not minimal and env.get("WITH_CODEX", "1") == "1",
         with_pi=not minimal and env.get("WITH_PI", "1") == "1",
         pi_version=env.get("PI_VERSION") or "latest",
+        with_t3=env.get("WITH_T3", "0") == "1",
+        t3_version=env.get("T3_VERSION") or "latest",
         minimal=minimal,
     )
     return layout, options
@@ -200,12 +212,25 @@ def wants_pi(layout: Layout, options: Options) -> bool:
     return not options.minimal or _executable(layout.system(PI_DIST) / "pi")
 
 
+def wants_t3(layout: Layout, options: Options) -> bool:
+    """Opt-in, or already installed, so that a reinstall keeps it current."""
+    return options.with_t3 or _executable(layout.system(T3_DIST) / "t3")
+
+
+def shadow_names(layout: Layout, options: Options) -> tuple[str, ...]:
+    """The commands this install puts the shadow under."""
+    t3 = ("/usr/local/bin/t3",) if wants_t3(layout, options) else ()
+    return SHADOW_NAMES + t3
+
+
 def _agent_files(
     layout: Layout, options: Options, files: tuple[tuple[str, str, int], ...]
 ) -> tuple[tuple[str, str, int], ...]:
     """``files`` without what belongs to an agent this install leaves out."""
-    dropped = (() if wants_codex(layout, options) else CODEX_ONLY) + (
-        () if wants_pi(layout, options) else PI_ONLY
+    dropped = (
+        (() if wants_codex(layout, options) else CODEX_ONLY)
+        + (() if wants_pi(layout, options) else PI_ONLY)
+        + (() if wants_t3(layout, options) else T3_ONLY)
     )
     return tuple(f for f in files if f[1] not in dropped)
 
@@ -250,7 +275,9 @@ def _place_all(layout: Layout, files: tuple[tuple[str, str, int], ...]) -> list[
 def plan_shadow(layout: Layout, options: Options) -> list[Action]:
     """main()'s ``install_file`` calls: the shadow shim, ``pi-run``, the Pi
     note and the helper CLI's shim."""
-    shadow = tuple((SHADOW_SOURCE, name, 0o755) for name in SHADOW_NAMES)
+    shadow = tuple(
+        (SHADOW_SOURCE, name, 0o755) for name in shadow_names(layout, options)
+    )
     cli = ((CLI_SOURCE, "/usr/local/bin/claude-sandbox", 0o755),)
     # The commands on PATH are replaced as install(1) replaces them, unlink
     # then create, not by rename. In GitHub's rootless podman, renaming over
@@ -271,7 +298,7 @@ def check_shadow(layout: Layout, options: Options) -> None:
     """Refuse to go on unless every shadow name holds the shadow (Invariant
     1): a missing or different file would let a vendor binary run unwrapped."""
     data = _source(layout, SHADOW_SOURCE)
-    for name in SHADOW_NAMES:
+    for name in shadow_names(layout, options):
         if _read(layout.system(name)) != data:
             raise InstallError(
                 f"claude-sandbox: {layout.system(name)} is not the shadow after"
@@ -444,6 +471,31 @@ def plan_codex_managed(layout: Layout, options: Options) -> list[Action]:
     return actions + _place(dest, CODEX_MANAGED_BODY.encode(), 0o644, layout.owner)
 
 
+def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
+    """T3 Code's managed policy: no remote access, only Claude, and Claude
+    only through the shadow. An administrator's own policy is left alone,
+    with a warning, since it may be stricter."""
+    if not wants_t3(layout, options):
+        return []
+    dest = layout.system(T3_POLICY)
+    if os.path.lexists(dest):
+        try:
+            policy = _object(json.loads(_read(dest) or b""))
+        except ValueError:
+            policy = None
+        if policy is None or policy.get("organization") != T3_POLICY_OWNER:
+            return [
+                Warn(
+                    f"claude-sandbox: WARNING — {dest} exists and was not written"
+                    " by us; left unchanged.\nCheck it against"
+                    f" {_SCRIPTS}/t3-policy.json: T3 Code's remote access is off"
+                    " only if your policy turns it off."
+                )
+            ]
+    body = _source(layout, f"{_SCRIPTS}/t3-policy.json")
+    return _makedirs(dest.parent) + _place(dest, body, 0o644, layout.owner)
+
+
 def plan_statusline(layout: Layout, options: Options) -> list[Action]:
     """``wire_user_statusline``: seed the status line script (``STATUS=1``
     replaces it), and point ``statusLine`` at it only when unset."""
@@ -604,5 +656,6 @@ STEPS: tuple[tuple[str, Step], ...] = (
     ("install_shipped_skills", plan_skills),
     ("wire_managed_settings", plan_managed_settings),
     ("wire_codex_managed", plan_codex_managed),
+    ("wire_t3_policy", plan_t3_policy),
     ("wire_user_statusline", plan_statusline),
 )

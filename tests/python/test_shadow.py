@@ -239,7 +239,10 @@ def jailed(
     staged: jail.StagedDns,
     args: Sequence[str] = (),
 ) -> Launched:
-    def launch(config: Config, env: Mapping[str, str], command: list[str]) -> NoReturn:
+    def launch(
+        config: Config, env: Mapping[str, str], command: list[str], *, serving: int
+    ) -> NoReturn:
+        assert serving == 0  # Claude is no server
         # As the real one does, the launch removes the staged file on exit.
         if "CLAUDE_SANDBOX_JAIL_RESOLV" in env:
             os.remove(env["CLAUDE_SANDBOX_JAIL_RESOLV"])

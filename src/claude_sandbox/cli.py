@@ -56,6 +56,7 @@ COMMANDS = {
         Command(host.claude, rest, raw=True),
         Command(host.codex, rest, raw=True),
         Command(host.pi, rest, raw=True),
+        Command(host.t3, rest, raw=True),
         Command(host.shell, rest, raw=True),
         Command(host.clean, host.clean_arguments),
         Command(helpers.gh_auth, helpers.gh_auth_arguments),
@@ -107,7 +108,7 @@ def parser(where: Where) -> argparse.ArgumentParser:
     """The parser for ``where``, listing the commands that work here."""
     top = argparse.ArgumentParser(
         prog="claude-sandbox",
-        description="Sandboxed Claude Code, Codex and Pi.",
+        description="Sandboxed Claude Code, Codex, Pi and T3 Code.",
         epilog=HOST_HELP if where is HOST else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

@@ -37,6 +37,9 @@ GH_SHIM_DIR = f"{LIBEXEC}/bin"
 # (Invariant 1: a plain `claude` must reach the shadow).
 SHADOW_DIR = "/usr/local/bin"
 ENTRY_POINTS = ("claude", "codex", "pi", "claude-sandbox")
+# T3 Code is opt-in. Where it is not installed `t3` is somebody else's command,
+# to be neither guarded nor refused.
+T3_RUN = f"{LIBEXEC}/t3-run"
 # The directories the entry-point guard covered, for battery check 22.
 ENTRY_GUARD_ENV = "CLAUDE_SANDBOX_ENTRY_GUARD"
 
@@ -97,10 +100,18 @@ PASS_ENV_DENY = frozenset(
 PASS_ENV_DENY_PREFIX = "LD_"
 
 
+# What podman and docker hide or make read-only under /proc.
+PROC_MASKED = (
+    "acpi", "asound", "interrupts", "kcore", "keys", "latency_stats",
+    "sched_debug", "scsi", "timer_list", "timer_stats",
+)  # fmt: skip
+PROC_READ_ONLY = ("bus", "fs", "irq", "sys", "sysrq-trigger")
+
+
 class Probe:
     """The filesystem facts the builder may ask for: the real filesystem,
     or a test's. Each follows symlinks, as the shell's ``test`` operators
-    do. A test replaces the first four; the rest derive from ``mode``."""
+    do. A test replaces the first five; the rest derive from ``mode``."""
 
     def mode(self, path: str) -> int:
         """``st_mode``, or 0 when ``path`` does not resolve."""
@@ -137,6 +148,18 @@ class Probe:
         # Code-point order on every host, whatever the locale.
         return sorted(_glob.glob(pattern))
 
+    def proc_mounts(self) -> list[str]:
+        """What the container engine mounted over /proc: its masks and
+        read-only binds. Outermost only, as a bind takes the rest along."""
+        with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+            points = sorted({line.split(" ")[4] for line in f})
+        found: list[str] = []
+        for point in points:
+            # Not a process's own entry: the fresh /proc has other ones.
+            if re.match(r"/proc/(?![0-9])", point) and not inside(point, found):
+                found.append(point)
+        return found
+
     def is_dir(self, path: str) -> bool:
         return stat.S_ISDIR(self.mode(path))
 
@@ -148,6 +171,11 @@ class Probe:
 
 
 HOST = Probe()
+
+
+def entry_points(probe: Probe = HOST) -> tuple[str, ...]:
+    """The command names the sandbox owns in this installation."""
+    return (*ENTRY_POINTS, "t3") if probe.is_file(T3_RUN) else ENTRY_POINTS
 
 
 def path_ahead_of_shadow(path: str, probe: Probe = HOST) -> list[str]:
@@ -226,11 +254,29 @@ def bwrap_build(
         # inside the sandbox can only inject into the script(1)-allocated pty
         # the shadow wraps us in.
         "--dev", "/dev",
-        # Unconditional ro-bind of host /proc — host PIDs visible
-        # (info-disclosure, accepted) but kernel pidns isolation intact.
-        "--ro-bind", "/proc", "/proc",
+        # ro-bind of host /proc — host PIDs visible (info-disclosure,
+        # accepted) but kernel pidns isolation intact. Or, for a profile that
+        # needs it, a fresh one, which shows the jail's processes only.
+        *(() if profile.own_proc else ("--ro-bind", "/proc", "/proc")),
         "--tmpfs", "/tmp",
     ]  # fmt: skip
+
+    # A fresh /proc has none of the container engine's mounts over it, so each
+    # is bound again. A container made for T3 Code has none to begin with, as
+    # the kernel allows no fresh /proc under them (shadow._check_own_proc):
+    # there the jail makes its own, for every agent.
+    engine = probe.proc_mounts()
+    if profile.own_proc:
+        argv += ["--proc", "/proc"]
+        for path in sorted({f"/proc/{n}" for n in PROC_READ_ONLY} | set(engine)):
+            if path in engine or probe.mode(path):
+                argv += ["--ro-bind", path, path]
+    if "/proc/kcore" not in engine:
+        for path in (f"/proc/{n}" for n in PROC_MASKED):
+            if probe.is_dir(path):
+                argv += ["--tmpfs", path, "--remount-ro", path]
+            elif probe.mode(path):
+                argv += ["--ro-bind", "/dev/null", path]
 
     # Keep the private /dev and its isolated terminal namespace. Only the
     # explicitly selected device nodes are restored, with --dev-bind so
@@ -341,6 +387,10 @@ def bwrap_build(
     if profile.bind_back:
         argv += ["--ro-bind", real_agent, f"{home}/{profile.inner_rel}"]
 
+    # Agents this one starts (profile.nested), read-only for the same reason.
+    for real, rel in profile.nested:
+        argv += ["--ro-bind", real, f"{home}/{rel}"]
+
     if workspace and probe.is_dir(workspace):
         argv += ["--bind", workspace, workspace]
         writable.append(workspace)
@@ -389,19 +439,20 @@ def bwrap_build(
     if resolv and probe.readable(resolv):
         argv += ["--ro-bind", resolv, "/etc/resolv.conf"]
 
-    # Entry-point guard. Protect the sandbox's entry-point names (Invariant
-    # 1): a session cannot create a command named claude, codex, pi or
-    # claude-sandbox in a writable directory that precedes the shadow on
-    # PATH. Each such name in each such directory gets a read-only bind of
-    # /dev/null: inside the jail it is a mount point that cannot be written,
-    # replaced, renamed or removed, and with bwrap's nodev on ordinary binds
-    # it cannot even be opened. Where the name did not exist, bwrap creates
-    # the mount point on the host as an empty file without execute bits,
-    # which a PATH lookup passes over. The shadow refuses to launch when one
-    # of these names there is anything else (shadow.check_entry_points), so
-    # the bind only ever lands on that empty file or nothing. A directory
-    # that does not exist at launch is not covered: binding inside it would
-    # create it. The shadow's check runs again at the next launch.
+    # Entry-point guard. Protect the sandbox's entry-point names (Invariant 1):
+    # a session cannot create a command named claude, codex, pi or claude-
+    # sandbox (or t3, where it is installed) in a writable directory that
+    # precedes the shadow on PATH. Each such name in each such directory gets a
+    # read-only bind of /dev/null: inside the jail it is a mount point that
+    # cannot be written, replaced, renamed or removed, and with bwrap's nodev
+    # on ordinary binds it cannot even be opened. Where the name did not exist,
+    # bwrap creates the mount point on the host as an empty file without
+    # execute bits, which a PATH lookup passes over. The shadow refuses to
+    # launch when one of these names there is anything else
+    # (shadow.check_entry_points), so the bind only ever lands on that empty
+    # file or nothing. A directory that does not exist at launch is not
+    # covered: binding inside it would create it. The shadow's check runs again
+    # at the next launch.
     #
     # Last of the mounts: bwrap applies argv in order, so these must follow
     # every read-write bind they sit inside.
@@ -417,7 +468,7 @@ def bwrap_build(
         if inside(directory, roots)
     ]
     for directory in guarded:
-        for name in ENTRY_POINTS:
+        for name in entry_points(probe):
             argv += ["--ro-bind", "/dev/null", f"{directory}/{name}"]
 
     argv += [

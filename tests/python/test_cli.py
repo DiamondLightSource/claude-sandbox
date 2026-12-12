@@ -63,6 +63,8 @@ def sessions(monkeypatch: pytest.MonkeyPatch) -> Sessions:
         (["--recreate", "--resume"], [f"{BIN}/claude", "--resume"], True),
         (["--", "codex"], [f"{BIN}/codex"], True),
         (["pi", "--help", "-p", "hi"], [f"{BIN}/pi", "--help", "-p", "hi"], True),
+        (["t3", "--port", "3774"],
+         ["/bin/sh", "-c", commands.T3_SCRIPT, f"{BIN}/t3", "--port", "3774"], True),
         (["help"], [f"{BIN}/claude", "help"], True),  # claude's prompt on a host
         (["verify", "--agent", "pi"],
          [f"{BIN}/claude-sandbox", "verify", "--agent", "pi"], False),

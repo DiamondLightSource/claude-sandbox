@@ -27,6 +27,8 @@ class Options:
     mounts_ro: list[str] = field(default_factory=list[str])
     mounts_rw: list[str] = field(default_factory=list[str])
     devices: list[str] = field(default_factory=list[str])
+    # T3 Code's jail needs a container whose /proc the engine did not mask.
+    unmask_proc: bool = False
     # The create-time flags as typed, for the warning on reuse.
     create_opts: list[str] = field(default_factory=list[str])
     verb: str = DEFAULT_VERB

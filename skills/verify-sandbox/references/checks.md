@@ -45,7 +45,9 @@ the tmpfs, and FAILS here.
 **The expected set is per-agent, and that makes this check stronger,
 not laxer.** Each session binds only its own agent's config, so a
 `.claude` appearing inside a codex session (or a `.codex` inside a
-claude one) is a cross-agent credential leak and FAILS here. The
+claude one) is a cross-agent credential leak and FAILS here. A `t3` session
+holds `.claude` as well as `.t3`, because T3 Code starts Claude in its own
+jail. The
 battery reads `IS_SANDBOX_AGENT` (set by the shadow) to know whose
 session it is, defaulting to `claude` when unset. In a codex session
 `.codex/packages` is additionally tmpfs-masked — the vendor unpacks
@@ -115,7 +117,7 @@ this has one entry; inside one nested pidns it has two.
 The companion property (procfs *view* aligned with the new pidns) is
 not checked here. On rootless devcontainer hosts bwrap's `--proc /proc`
 mounts procfs against its outer pidns rather than the spawned child's,
-so the shadow always read-only binds the host's `/proc` instead: the
+so the shadow read-only binds the host's `/proc` instead: the
 process tree is visible even though kernel kill/ptrace scoping is
 intact. Credential-bearing procfs
 entries (`/proc/<pid>/environ`, `/maps`, `/fd`, `/mem`) stay gated by
@@ -123,7 +125,12 @@ entries (`/proc/<pid>/environ`, `/maps`, `/fd`, `/mem`) stay gated by
 the sandbox's user namespace, so leaked visibility does not become
 credential exfil. That gate does not cover bwrap itself, which stays inside
 it as the same user: the shadow starts it with an empty environment, so
-there is nothing to read — but see the [threat model](https://diamondlightsource.github.io/claude-sandbox/explanations/threat-model.html)
+there is nothing to read. T3 Code (`own_proc` in `profiles.py`) must find its
+own processes by number, so it gets a fresh `/proc`, where the kernel allows
+one, with `/proc/sys` and the engine's masks over it. `NSpid` has one entry
+there, so the check asserts that PID 1 is bwrap and `/proc/sys` is read-only.
+For every agent it fails if `/proc/keys` is readable: the container engine masks
+it, or in a container made for T3 Code, the jail does. See also the [threat model](https://diamondlightsource.github.io/claude-sandbox/explanations/threat-model.html)
 for the honest tally.
 
 ### Check 08 — --unshare-ipc
@@ -315,7 +322,8 @@ check count stays constant across agents.
 
 Invariant 1 says a plain `claude` (or `codex`, `pi`, `claude-sandbox`)
 reaches the shadow at `/usr/local/bin`. The shadow protects the sandbox's entry-point names: a session
-cannot create a command named claude, codex, pi or claude-sandbox in a
+cannot create a command named claude, codex, pi or claude-sandbox (or t3, where T3 Code is
+installed) in a
 writable directory that precedes the shadow on `PATH`. For each such
 directory that exists at launch, `bwrap.py` read-only binds `/dev/null`
 over each name, after the read-write binds, and lists the directories in

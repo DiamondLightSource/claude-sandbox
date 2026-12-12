@@ -17,6 +17,7 @@ into your own devcontainer.
 | `/usr/libexec/claude-sandbox/pi-dist/` | Standalone Pi executable and assets; read-only inside the sandbox |
 | `/usr/libexec/claude-sandbox/pi-run` | Pi launch-marker check; see [its limits](../how-to/use-pi.md#verify-the-sandbox) |
 | `/usr/libexec/claude-sandbox/pi-system.md` | System-prompt note that tells Pi about the sandbox it runs in |
+| `/usr/local/bin/t3`, `/usr/libexec/claude-sandbox/{t3-run,t3-dist/}` | With `WITH_T3=1` only, as in the published image: the same wrapper for T3 Code, its launch checks, and its standalone release, read-only inside the sandbox |
 | `/usr/libexec/claude-sandbox/codex-launch` | Codex's in-jail launch wrapper |
 | `/usr/libexec/claude-sandbox/bin/gh` | The sandbox's `gh`, first on PATH inside the sandbox: runs gh with the [named GitHub token](../how-to/authenticate-with-forges.md#use-several-github-tokens) chosen for the repository |
 | `/usr/local/bin/claude-sandbox` | The `claude-sandbox` command, run by the same interpreter: `gh-auth`, `glab-auth`, `update`, `verify`, `pi-local`, `doctor`, `version` |
@@ -29,6 +30,7 @@ into your own devcontainer.
 | `/etc/claude-gitconfig` | Curated Git config, refreshed from your identity at agent launch |
 | `/etc/claude-code/managed-settings.json` | Disables Claude's updater; preserves existing administrator settings and hooks |
 | `/etc/codex/managed_config.toml` | Disables Codex startup update checks; an administrator-owned file is left unchanged with a warning |
+| `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude; an administrator-owned file is left unchanged with a warning |
 | `/etc/claude-sandbox.conf` | [Sandbox configuration](configuration.md) |
 
 The installer adds `passt` (providing `pasta`) for the network jail. Custom
@@ -38,7 +40,10 @@ does this automatically.
 Wrappers are installed even if an optional agent download is skipped or fails.
 They report a missing binary rather than falling through to an unwrapped
 agent. Use `WITH_CODEX=0` or `WITH_PI=0` at installation to skip those downloads;
-`PI_VERSION` pins Pi's release. Reinstalling preserves existing agent binaries.
+`PI_VERSION` pins Pi's release. T3 Code is opt-in: nothing of it is
+installed, and the name `t3` is left alone, unless you set `WITH_T3=1`
+(`T3_VERSION` pins it); see
+[Use T3 Code](../how-to/use-t3-code.md). Reinstalling preserves existing agent binaries.
 See [Upgrade](../how-to/upgrade.md).
 
 ## Claude-only installation

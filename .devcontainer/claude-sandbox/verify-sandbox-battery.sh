@@ -123,6 +123,8 @@ check_03() {
     case "$agent" in
         codex) own='\.codex' ;;
         pi)    own='\.pi' ;;
+        # T3 Code starts Claude inside its own jail, so it holds both.
+        t3)    own='\.claude|\.claude\.json|\.t3' ;;
         *)     own='\.claude|\.claude\.json' ;;
     esac
     # .agents is allowed for every agent, but only as the parent of the
@@ -185,8 +187,19 @@ else
 fi
 
 # 07 — --unshare-pid: NSpid lists our PID per pidns level; nested == >= 2.
+# T3 Code's /proc is the jail's own, which shows one level only; there PID 1
+# is bwrap's, where an unnested jail would show the container's, and /proc/sys
+# must be read-only. In every jail, what the engine masks must be masked.
 nspid_count="$(awk '$1=="NSpid:"{print NF-1; exit}' /proc/self/status)"
-if [ "${nspid_count:-1}" -ge 2 ]; then
+if [ -n "$(head -c 1 /proc/keys 2>/dev/null)" ]; then
+    result 07 "--unshare-pid: NSpid has >= 2 entries (kernel pidns isolated)" 1 "/proc is not masked: /proc/keys is readable"
+elif [ "${IS_SANDBOX_AGENT:-}" = "t3" ] && [ "$(cat /proc/1/comm 2>/dev/null)" = "bwrap" ]; then
+    if awk '$5 == "/proc/sys" && $6 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+        result 07 "--unshare-pid: NSpid has >= 2 entries (kernel pidns isolated)" 0 "own /proc: PID 1 is bwrap, /proc/sys read-only"
+    else
+        result 07 "--unshare-pid: NSpid has >= 2 entries (kernel pidns isolated)" 1 "own /proc, but its /proc/sys is writable"
+    fi
+elif [ "${nspid_count:-1}" -ge 2 ]; then
     result 07 "--unshare-pid: NSpid has >= 2 entries (kernel pidns isolated)" 0
 else
     result 07 "--unshare-pid: NSpid has >= 2 entries (kernel pidns isolated)" 1 "NSpid has ${nspid_count:-1} entry (not in a nested pidns)"
@@ -422,11 +435,13 @@ fi
 # executable. Unset, there is nothing to check: no writable directory
 # precedes the shadow.
 check_22() {
-    local dir name path dirs=()
+    local dir name path dirs=() t3=
+    # T3 Code is opt-in: its name is the sandbox's only where it is installed.
+    [ ! -e /usr/libexec/claude-sandbox/t3-run ] || t3=t3
     IFS=: read -r -a dirs <<<"$CLAUDE_SANDBOX_ENTRY_GUARD"
     [ "${#dirs[@]}" -gt 0 ] || { EXTRA_DETAIL="CLAUDE_SANDBOX_ENTRY_GUARD lists no directory"; return 1; }
     for dir in "${dirs[@]}"; do
-        for name in claude codex pi claude-sandbox; do
+        for name in claude codex pi $t3 claude-sandbox; do
             path="$dir/$name"
             if [ -L "$path" ] || [ -d "$path" ] || [ -x "$path" ]; then
                 EXTRA_DETAIL="$path could run in place of the shadow"
@@ -509,6 +524,8 @@ for target in sys.argv[1:]:
             s.settimeout(1)
             try:
                 s.connect((host, int(port)))
+                if s.getsockname() == s.getpeername():
+                    continue  # by chance, the jail's own port: itself
                 s.sendall(marker)
                 if s.recv(64) == marker:
                     reached.append(f"{name} {target}")

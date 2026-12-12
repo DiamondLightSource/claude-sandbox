@@ -29,9 +29,11 @@ from .steps import (
     LIBEXEC,
     PI_DIST,
     SHADOW_SOURCE,
+    T3_DIST,
     InstallError,
     Layout,
     Options,
+    shadow_names,
     wants_codex,
 )
 
@@ -45,6 +47,7 @@ APT_PACKAGES = (
 # their own runtimes), and it is the largest part of the apt step (#101).
 MINIMAL_PACKAGES = [p for p in APT_PACKAGES if p != "nodejs"]
 PI_RELEASES = "https://github.com/earendil-works/pi/releases"
+T3_RELEASES = "https://github.com/pingdotgg/t3code/releases"
 USERNS_REFUSAL = """\
 claude-sandbox: refusing — kernel unprivileged user namespaces are
 forbidden. The bwrap sandbox cannot start without them.
@@ -315,7 +318,7 @@ def install_codex_binary(
     _codex_purge(layout, stage)
 
 
-def _pi_checksum(sums: str, asset: str) -> str | None:
+def _checksum(sums: str, asset: str) -> str | None:
     """The SHA256SUMS line for ``asset`` (``sha256sum``'s text or binary
     form), when there is exactly one."""
     found = [
@@ -342,47 +345,101 @@ def install_pi_binary(
     if arch is None:
         _warn(err, "Pi standalone supports Linux x64/arm64; skipping.")
         return
-    dest = layout.system(PI_DIST)
-    if _executable(dest / "pi"):
-        if options.pi_version == "latest":
+    _install_release(
+        layout.system(PI_DIST),
+        "Pi",
+        PI_RELEASES,
+        options.pi_version,
+        lambda version: f"pi-linux-{arch}.tar.gz",
+        "pi",
+        err,
+        run,
+        top="pi",
+    )
+
+
+def install_t3_binary(
+    layout: Layout,
+    options: Options,
+    err: TextIO,
+    run: Run = subprocess.run,
+    machine: str = platform.machine(),
+) -> None:
+    """T3 Code's standalone CLI (opt-in), checked against its SHA256SUMS as
+    Pi's is; an existing installation is kept on any failure. Not T3's own
+    install script: that unpacks into ``~/.t3``, writable from the jail."""
+    if options.smoke or not options.with_t3:
+        return
+    arch = {"x86_64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine)
+    if arch is None:
+        _warn(err, "T3 Code supports Linux x64/arm64; skipping.")
+        return
+    _install_release(
+        layout.system(T3_DIST),
+        "T3 Code",
+        T3_RELEASES,
+        options.t3_version,
+        lambda version: f"t3-{version}-linux-{arch}.tar.gz",
+        "t3",
+        err,
+        run,
+    )
+
+
+def _install_release(
+    dest: Path,
+    label: str,
+    releases: str,
+    version: str,
+    asset_name: Callable[[str], str],
+    binary: str,
+    err: TextIO,
+    run: Run,
+    top: str = "",
+) -> None:
+    """A standalone GitHub release at ``dest``, checked against its
+    SHA256SUMS. ``binary`` is in the archive's ``top`` directory, or in one
+    named after the archive. An existing installation is kept on any failure."""
+    stamp = dest / ".sandbox-version"
+    if _executable(dest / binary):
+        if version == "latest":
             return
-        stamp = dest / ".sandbox-version"
-        if stamp.is_file() and stamp.read_text().strip() == options.pi_version:
+        if stamp.is_file() and stamp.read_text().strip() == version:
             return
     kept = "existing installation preserved."
-    version = options.pi_version
     if version == "latest":
         effective = ("-I", "-o", "/dev/null", "-w", "%{url_effective}")
-        url = _fetch(f"{PI_RELEASES}/latest", run, "--retry", "6", *effective)
+        url = _fetch(f"{releases}/latest", run, "--retry", "6", *effective)
         if url is None:
-            _warn(err, f"could not resolve the latest Pi release; {kept}")
+            _warn(err, f"could not resolve the latest {label} release; {kept}")
             return
-        version = url.decode().removeprefix(f"{PI_RELEASES}/tag/v")
+        version = url.decode().removeprefix(f"{releases}/tag/v")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?", version):
-        _warn(err, f"invalid Pi release version; {kept}")
+        _warn(err, f"invalid {label} release version; {kept}")
         return
-    asset = f"pi-linux-{arch}.tar.gz"
-    base = f"{PI_RELEASES}/download/v{version}"
+    asset = asset_name(version)
+    base = f"{releases}/download/v{version}"
     with tempfile.TemporaryDirectory() as stage:
         archive = _fetch(f"{base}/{asset}", run, "--retry", "6")
         sums = _fetch(f"{base}/SHA256SUMS", run, "--retry", "6")
         if archive is None or sums is None:
-            _warn(err, "Pi download failed; its shadow remains installed.")
+            _warn(err, f"{label} download failed; its shadow remains installed.")
             return
         Path(stage, asset).write_bytes(archive)
-        checksum = _pi_checksum(sums.decode(errors="replace"), asset)
+        checksum = _checksum(sums.decode(errors="replace"), asset)
+        tree = Path(stage, top or asset.removesuffix(".tar.gz"))
         tar = [_tool("tar"), "-xzf", f"{stage}/{asset}", "--no-same-owner"]
         if (
             checksum != hashlib.sha256(archive).hexdigest()
             or run([*tar, "-C", stage], check=False).returncode
-            or not _executable(f"{stage}/pi/pi")
+            or not _executable(tree / binary)
         ):
-            _warn(err, f"Pi release validation failed; {kept}")
+            _warn(err, f"{label} release validation failed; {kept}")
             return
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(dest, ignore_errors=True)
-        shutil.move(f"{stage}/pi", dest)
-        (dest / ".sandbox-version").write_text(f"{version}\n")
+        shutil.move(tree, dest)
+        stamp.write_text(f"{version}\n")
 
 
 def summary(layout: Layout, options: Options, skipped: Sequence[str], venv: str) -> str:
@@ -405,7 +462,7 @@ def summary(layout: Layout, options: Options, skipped: Sequence[str], venv: str)
     lines = [
         "claude-sandbox: install complete.",
         "  shadow:      "
-        + ", ".join(str(p(f"/usr/local/bin/{a}")) for a in ("claude", "codex", "pi")),
+        + ", ".join(str(p(name)) for name in shadow_names(layout, options)),
     ]
     lines.append(f"  python:      interpreter in {p(venv)} (root-owned, run with -I)")
     lines += [
@@ -414,6 +471,12 @@ def summary(layout: Layout, options: Options, skipped: Sequence[str], venv: str)
             f"{PI_DIST}/pi",
             "installed (standalone, ro in sandbox)",
             "NOT installed — pi will refuse to launch",
+        ),
+        f"  real t3:     {p(T3_DIST)}/t3 "
+        + (
+            "installed (standalone, ro in sandbox)"
+            if _executable(p(T3_DIST) / "t3")
+            else "not installed (opt in with WITH_T3=1)"
         ),
         f"  cli:         {p('/usr/local/bin/claude-sandbox')} ({stamped})",
         f"  real claude: {p(CLAUDE_REAL)}",

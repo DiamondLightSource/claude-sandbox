@@ -35,8 +35,11 @@ def install(
     err: TextIO | None = None,
     out: TextIO | None = None,
     run: system.Run = subprocess.run,
+    t3_only: bool = False,
 ) -> None:
     """Run every step in order, then print the summary.
+    ``t3_only`` leaves packages and the other agents as a finished install
+    left them; the file steps run again, and write what T3 Code adds.
     Each file step is planned against what the previous ones left, then
     applied, under umask 022 whatever the caller's: new directories are
     0755."""
@@ -47,7 +50,8 @@ def install(
         system.probe_or_refuse(options)
         for name, plan in STEPS:
             if name == "link_terminal_config":
-                system.apt_install(options, run)
+                if not t3_only:
+                    system.apt_install(options, run)
                 if not options.image_build:
                     system.probe_userns_or_refuse(options, run)
             actions = plan(layout, options)
@@ -57,9 +61,11 @@ def install(
             if name == "shadow":
                 check_shadow(layout, options)
             if name == "link_terminal_config":
-                system.install_claude_binary(layout, options, run)
-                system.install_codex_binary(layout, options, warn, run)
-                system.install_pi_binary(layout, options, warn, run)
+                if not t3_only:
+                    system.install_claude_binary(layout, options, run)
+                    system.install_codex_binary(layout, options, warn, run)
+                    system.install_pi_binary(layout, options, warn, run)
+                system.install_t3_binary(layout, options, warn, run)
         check_shadow(layout, options)
     finally:
         os.umask(old)

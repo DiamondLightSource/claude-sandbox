@@ -73,7 +73,7 @@ the per-agent `--setenv` list. See {ref}`ADR 18 <adr-multi-agent-shadow>`.
   uid/gid 1001 and tar-as-root cannot restore that ownership, so the
   whole install aborts. Both were found the hard way.
 - Making `CLAUDE_SANDBOX_AGENT` accept anything outside the closed
-  profile set (`claude|codex|pi`), or letting it name a binary path.
+  profile set (`claude|codex|pi|t3`), or letting it name a binary path.
 - Installing the `codex` shadow *conditionally* on the codex binary
   being present. The shadow must own the name on `$PATH` before the
   vendor's installer can claim it (Invariant 1 applies identically);
@@ -82,6 +82,8 @@ the per-agent `--setenv` list. See {ref}`ADR 18 <adr-multi-agent-shadow>`.
   Codex's and Pi's downloads and other files (`steps.wants_codex` /
   `wants_pi`) but keeps the shim under all three names, so a later
   `npm i -g` or vendor installer cannot take `codex` or `pi` on PATH.
+  The one exception is `t3`: T3 Code is opt-in and `t3` may be the user's own
+  command, so its shim and guard exist only where `WITH_T3=1` installed it.
 - Adding an agent by touching the argv builder rather than adding a
   profile entry.
 
@@ -134,8 +136,8 @@ to continue unless every name holds it.
 - Dropping the shadow's entry-point guard, or moving its binds
   above the read-write binds they sit inside. It protects the sandbox's
   entry-point names: a session cannot create a command named claude,
-  codex, pi or claude-sandbox in a writable directory that precedes the
-  shadow on PATH (`bwrap.py` ro-binds `/dev/null` over each name there;
+  codex, pi or claude-sandbox (or t3, where installed) in a writable directory
+  that precedes the shadow on PATH (`bwrap.py` ro-binds `/dev/null` over each name there;
   `shadow.check_entry_points` refuses a launch when one is anything but
   the empty mount point the bind leaves; battery check 22 asserts it).
 
@@ -260,7 +262,7 @@ one read.
 pyproject, uv, pytest" (ADR 26 is accepted and shipped), and equally refuse
 Python that crosses the guardrails. What stays bash is fixed by ADR 26: the
 installer bootstrap and `install` shim, the three-line shims, the battery,
-`codex-launch`, `pi-run`, `container/entrypoint.sh` and the end-to-end
+`codex-launch`, `pi-run`, `t3-run`, `container/entrypoint.sh` and the end-to-end
 suites. Don't port those to Python, and don't grow sandbox logic in them.
 
 **Refuse without justification (the ADR 26 guardrails):**

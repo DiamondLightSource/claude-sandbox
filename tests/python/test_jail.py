@@ -407,6 +407,21 @@ def test_launch_starts_both_relay_directions(ops: FakeOps) -> None:
     assert ops.jails() == []
 
 
+@pytest.mark.parametrize(
+    ("taken", "why"),
+    [(True, "is already in use"), (False, "the relay for port 3773 failed to start")],
+)
+def test_a_server_does_not_start_without_its_own_port(
+    ops: FakeOps, capsys: pytest.CaptureFixture[str], taken: bool, why: str
+) -> None:
+    ops.listening = {"3773"} if taken else set()
+    config = dataclasses.replace(Config(), callback_port_entries="3773")
+    with pytest.raises(SystemExit) as e:
+        jail.launch(config, {}, COMMAND, serving=3773, ops=ops)
+    assert e.value.code == 1 and why in "".join(ops.errors())
+    assert all("unshare" not in str(call) for call in ops.kinds("spawn"))
+
+
 def test_the_relay_directory_is_private(ops: FakeOps) -> None:
     modes: list[int] = []
     ops.on_sleep = lambda n: modes.append(os.stat(ops.relay).st_mode)
