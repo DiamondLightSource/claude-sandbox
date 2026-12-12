@@ -553,7 +553,11 @@ def terminal_command(
     (ADR 26).
     """
     script, bwrap = _tool(host, "script"), _tool(host, "bwrap")
-    command = shlex.join([bwrap, *argv[1:]])
+    # exec -c gives bwrap an empty environment. --clearenv clears only the
+    # agent's: bwrap itself keeps running as the session's PID 1, as the same
+    # user, so the agent can read /proc/PID/environ of it, and that holds
+    # whatever bwrap was started with.
+    command = f"exec -c {shlex.join([bwrap, *argv[1:]])}"
     return (
         [script, "--return", "-q", "-E", "never", "-c", command, "/dev/null"],
         {**env, "SHELL": "/bin/bash"},
