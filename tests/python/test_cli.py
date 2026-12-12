@@ -1,6 +1,7 @@
 """The one CLI: what each command does on the host, and python -m."""
 
 import argparse
+import contextlib
 import os
 import runpy
 import sys
@@ -10,7 +11,7 @@ import pytest
 
 from claude_sandbox import cli, context
 from claude_sandbox.context import CONTAINER, HOST, Where
-from claude_sandbox.host import commands, launcher
+from claude_sandbox.host import commands, launcher, t3_browser
 from claude_sandbox.host.options import Options
 
 Sessions = list[tuple[list[str], bool, Options]]
@@ -53,7 +54,59 @@ def sessions(monkeypatch: pytest.MonkeyPatch) -> Sessions:
 
     monkeypatch.setattr(launcher, "launcher", Fake)
     monkeypatch.setattr(context, "current", lambda: HOST)
+
+    def alongside(
+        port: int, container: tuple[str, str]
+    ) -> contextlib.AbstractContextManager[None]:
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(t3_browser, "alongside", alongside)
     return started
+
+
+@pytest.mark.parametrize(
+    ("args", "ports"),
+    [
+        ([], [3773]),
+        (["--port", "3774"], [3774]),
+        (["--no-browser"], []),
+        (["policy", "show"], []),
+    ],
+)
+def test_t3_opens_its_window_when_it_serves(
+    sessions: Sessions,
+    on_path: None,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    ports: list[int],
+) -> None:
+    opened: list[int] = []
+
+    def alongside(
+        port: int, container: tuple[str, str]
+    ) -> contextlib.AbstractContextManager[None]:
+        assert container[1].startswith("claude-sandbox-")
+        opened.append(port)
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(t3_browser, "alongside", alongside)
+    assert cli.main(["t3", *args]) == 7
+    assert opened == ports and sessions[0][0][3:] == [f"{BIN}/t3", *args]
+
+
+@pytest.mark.parametrize("any_server", [False, True])
+def test_t3_browser_names_the_projects_container(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch, any_server: bool
+) -> None:
+    got: list[tuple[str, ...]] = []
+
+    def run(ns: object, container: tuple[str, ...]) -> int:
+        got.append(container)
+        return 5
+
+    monkeypatch.setattr(t3_browser, "run", run)
+    assert cli.main(["t3-browser", *["--any-server"] * any_server]) == 5
+    assert [len(c) for c in got] == [0 if any_server else 2]
 
 
 @pytest.mark.parametrize(

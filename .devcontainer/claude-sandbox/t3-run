@@ -39,7 +39,7 @@ port=(--port 3773)
 for arg in "$@"; do
     case "$arg" in --port | --port=*) port=() ;; esac
 done
-# Have the project there when T3 Code's page opens. Left to choose, T3 offers ~,
+# Have the project there when the window opens. Left to choose, T3 offers ~,
 # which is the jail's temporary home. Adding it again is an error T3 names.
 if added="$("$real" project add "$PWD" 2>&1)" \
         || [[ "$added" == *ProjectAlreadyExistsError* ]]; then

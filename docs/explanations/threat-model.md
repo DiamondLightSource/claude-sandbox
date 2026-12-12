@@ -81,7 +81,8 @@ permissions and the no-push setup.
 [T3 Code](../how-to/use-t3-code.md), which is opt-in, adds a route the jail
 does not control. Its server is jailed, but the page it serves is content the
 agent controls, shown by a browser outside. An ordinary browser can reach the
-internal network for that page. See the warning in the how-to.
+internal network for that page, so `claude-sandbox t3` opens it in a window that
+reaches only the server. Opening it in another browser is up to the user.
 
 ## The egress jail and the native sandbox
 

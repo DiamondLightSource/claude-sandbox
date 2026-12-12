@@ -9,7 +9,9 @@ import argparse
 import os
 
 from ..context import HOST, requires
+from ..profiles import PROFILES, serving_port
 from . import launcher
+from . import t3_browser as browser
 from .options import Options
 
 # T3 Code is opt-in. Where it is not installed, /usr/local/bin/t3 may be the
@@ -65,14 +67,34 @@ def pi(ns: argparse.Namespace) -> int:
     return agent(ns, "pi")
 
 
+def container(ns: argparse.Namespace) -> tuple[str, str]:
+    """This project's container: the engine's command, and the name."""
+    it = launcher.Launcher(options(ns), os.environ)
+    return it.engine, it.name
+
+
 @requires(HOST)
 def t3(ns: argparse.Namespace) -> int:
-    """a sandboxed T3 Code server (image built WITH_T3=1)"""
+    """a sandboxed T3 Code server and its window (image built WITH_T3=1)"""
     opts = options(ns)
     opts.unmask_proc = True
     args = opts.tail
     command = [launcher.SH, "-c", T3_SCRIPT, f"{launcher.IN_CONTAINER}/t3", *args]
-    return session(ns, command, pause=True)
+    port = serving_port(PROFILES["t3"], args)
+    if not port or "--no-browser" in args:
+        return session(ns, command, pause=True)
+    with browser.alongside(port, container=container(ns)):
+        return session(ns, command, pause=True)
+
+
+def t3_browser_arguments(p: argparse.ArgumentParser) -> None:
+    browser.arguments(p)
+
+
+@requires(HOST)
+def t3_browser(ns: argparse.Namespace) -> int:
+    """reopen T3 Code's window, which can reach nothing but the server"""
+    return browser.run(ns, container=() if ns.any_server else container(ns))
 
 
 @requires(HOST)

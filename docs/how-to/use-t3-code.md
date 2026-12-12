@@ -2,9 +2,9 @@
 
 [T3 Code](https://github.com/pingdotgg/t3code) is a graphical front end for
 Claude Code. It has two parts. A server starts Claude, terminals, project
-scripts and git; a browser page shows them. The server has no sandbox of its own, so
+scripts and git; a window shows them. The server has no sandbox of its own, so
 claude-sandbox runs the whole server in the jail, and everything it starts
-inherits the jail. The page is opened outside, with no X11 access for the agent.
+inherits the jail. The window stays outside, with no X11 access for the agent.
 
 ```{warning}
 Experimental. The published image has T3 Code from 5.4.0-beta.1; until a full
@@ -47,20 +47,15 @@ From your project on the host:
 claude-sandbox t3
 ```
 
-This starts the server on `127.0.0.1:3773` and prints a pairing code. Open
-`http://127.0.0.1:3773` in a browser and type the code in the first time.
-T3 Code opens with the folder you started from as a project. Ctrl-C stops the
-server.
+This starts the server on `127.0.0.1:3773`, and opens its window once it is
+ready. The server prints a pairing code: type it in the window the first time.
+T3 Code opens with the folder you started from as a project.
 
-```{warning}
-The agent controls what the page shows, and a normal browser will do what the
-page asks. It can reach your internal network: an image link is enough to send
-a request to a lab device. It also sends a page on one `127.0.0.1` port the
-cookies of the others, so one project's agent could take over another project's
-T3 Code server, or a notebook server you are logged in to. Use a separate
-browser profile for each project, with nothing else open in it. The network
-part holds for T3 Code's desktop app too.
-```
+Closing the window leaves the server running. To open it again, run
+`claude-sandbox t3-browser` from the project's folder in another terminal.
+Stopping the server with Ctrl-C closes the window, however it was opened. To
+start the server alone, use `claude-sandbox t3 --no-browser`. It also runs
+alone, and says so, where there is no local display or Chromium-based browser.
 
 ```{warning}
 T3 Code offers the home folder for new projects. In the jail that is temporary:
@@ -79,6 +74,40 @@ claude-sandbox t3 --port 3774
 
 It needs the launcher's default host networking: with `--bridge` the port is the
 container's own, and the browser cannot reach it.
+
+## Why a separate window
+
+The agent controls what the page shows, and a normal browser can reach your
+internal network: an image link is enough to send a request to a lab device.
+The window is Chrome, Chromium or Edge in a network namespace that holds
+only the server's port. `claude-sandbox` checks the namespace before each
+launch and opens nothing if the check fails. Each project has a browser profile
+of its own, so your cookies and passwords, and other projects', are not in it.
+
+- Links to other sites do not open in it. Copy them to your normal browser,
+  after looking at where they go. Links that start another program, such as
+  `mailto:`, do nothing.
+- It saves no downloads: a page could otherwise put a file in your home without
+  asking. Have the agent write the file in the project instead.
+- Set `CLAUDE_SANDBOX_BROWSER` to choose the browser. Firefox is not supported.
+- It opens only on the server that this project's container runs, so run
+  `t3-browser` from the same folder. For a server in your own devcontainer, add
+  `--any-server`, after checking that the port is that server's.
+- It needs unprivileged user namespaces. Ubuntu 24.04 refuses them to most
+  programs by default, though podman works there. An administrator can allow them
+  with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, which lifts that
+  protection for every program on the machine. Without it, the server runs
+  alone.
+- The display must be local. An X11 display forwarded over SSH is a network
+  connection, which the namespace does not have.
+
+```{warning}
+Nothing stops you opening `http://127.0.0.1:3773` in your normal browser, or
+in T3 Code's desktop app. Both can reach your internal network on the page's
+behalf. A normal browser also sends a page on one `127.0.0.1` port the cookies
+of the others, so one project's agent could take over another's T3 Code server,
+or a notebook server you are logged in to.
+```
 
 ## Where it works
 
@@ -115,6 +144,8 @@ affect later ones in the same project, still inside the jail.
 
 ## On Windows
 
-Run `claude-sandbox t3` inside WSL 2, as on any Linux machine. WSL normally
-forwards its loopback ports to Windows, so a Windows browser can open the page,
-with the warning above.
+Run `claude-sandbox t3` inside WSL 2, as on any Linux machine: the window opens on
+the Windows desktop through WSLg, on its Wayland display because windows on its
+X11 one may not resize. Install Chrome or Edge inside WSL; the
+launcher cannot confine a Windows browser. WSL normally forwards its loopback ports
+to Windows, so the warning above covers Windows browsers too.
