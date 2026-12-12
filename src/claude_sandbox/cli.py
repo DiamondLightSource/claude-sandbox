@@ -76,6 +76,8 @@ HOST_HELP = """\
 Before the command, the launcher's own options:
   --recreate       remove and recreate the project container (e.g. after a
                    pull); forge auth must be re-done after
+  --reset-t3       with t3: recreate, and delete the project's T3 Code threads,
+                   settings and worktrees, uncommitted work included
   --bridge         create on the engine's bridge network, not --network=host
   --mount PATH     bind PATH read-only into the container (repeatable)
   --mount-rw PATH  bind PATH read-write into the container and the sandbox

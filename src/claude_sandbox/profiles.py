@@ -167,8 +167,8 @@ PROFILES: Mapping[str, AgentProfile] = {
         inner_rel="",
         bind_back=False,
         # ~/.claude first: it holds the login, so it is what the persistence
-        # check is about. ~/.t3 (threads, settings, worktrees) stays in the
-        # project's container; it is not shared between projects.
+        # check is about. ~/.t3 (threads, settings, worktrees) is on a volume
+        # of the project's own (host/launcher.py), not shared with others.
         home_dirs=(".claude", ".t3"),
         home_files=(".claude.json",),
         home_tmpfs=(),

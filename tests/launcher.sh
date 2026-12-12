@@ -52,6 +52,9 @@ case "${args[*]}" in
             esac
         done
         ;;
+    "volume inspect -f "*) echo /src/proj ;;
+    "volume inspect "*) [ -n "${FAKE_T3_VOLUME:-}" ] ;;
+    "volume ls "*) printf '%s\n' ${FAKE_T3_VOLUMES:-} ;;
     "run --rm --network=none --entrypoint /usr/bin/test "*" -x /usr/libexec/claude-sandbox/t3-run") [ -z "${FAKE_NO_T3:-}" ] ;;
     "run --rm --entrypoint find -v "*" /cache/venv-for "*) cat "$VENVS" 2>/dev/null ;;
     "ps -a --filter name=^claude-sandbox- --format {{.Names}}") cat "$PS" 2>/dev/null ;;
@@ -130,6 +133,15 @@ assert_not_contains "container git config remains writable" "$(create_line)" ":/
 # --- T3 Code's container has no engine masks over /proc; no other lacks them --
 run --; assert_parse 'engine masks kept by default' grep -Fvq 'unmask' <<< "$(create_line)"
 run -- t3; assert_parse 't3 container unmasked' grep -Fq -- '--security-opt unmask=/proc/* ' <<< "$(create_line)"
+# ~/.t3 is on a volume of this project's own, which --recreate keeps.
+vol="$(sed -n 's/^create --name \([^ ]*\) .*/\1-t3/p' "$LOG")"
+assert_parse 't3 volume made' grep -Eq "^volume create --label [^ ]*t3-project=.*/project $vol\$" "$LOG"
+assert_parse 't3 volume mounted' grep -Fq -- "-v $vol:/root/.t3 " <<< "$(create_line)"
+run FAKE_T3_VOLUME=1 -- --recreate t3; assert_eq 'an existing t3 volume is kept' '' "$(grep -E '^volume (create|rm)' "$LOG")"
+assert_parse 'and mounted' grep -Fq -- "-v $vol:/root/.t3 " <<< "$(create_line)"
+run FAKE_T3_VOLUME=1 -- --reset-t3 t3; assert_eq '--reset-t3 deletes it' "volume rm $vol" "$(grep '^volume rm' "$LOG")"
+run -- --reset-t3 claude; assert_eq '--reset-t3 is for t3 only' '1 ' "$RC $(cat "$LOG")"
+run -- claude; assert_eq 'no t3 volume for other agents' '' "$(grep -E '^volume|/root/.t3' "$LOG")"
 run FAKE_NO_T3=1 -- t3; assert_eq 'no container from an image without T3 Code' '1 ' "$RC $(create_line)"
 assert_parse 'and it says so' grep -Fq 'has no T3 Code' <<< "$ERR"
 run -- t3; assert_parse 'nor a t3 of the user in a reused one' grep -Fq '[ -x /usr/libexec/claude-sandbox/t3-run ] ||' <<< "$(exec_line)"
@@ -313,6 +325,9 @@ grep -q 'rm -f claude-sandbox-running-3' "$LOG" && fail "clean removed a running
 case "$ERR" in *"kept claude-sandbox-running-3 (running; --force"*) pass ;; *) fail "running container not reported: $ERR" ;; esac
 [ -z "$(exec_line)" ] && [ -z "$(create_line)" ] && pass || fail "clean started a session"
 case "$ERR" in *"2 container(s) removed, 1 running kept"*) pass ;; *) fail "clean summary: $ERR" ;; esac
+grep -q '^volume rm' "$LOG" && fail "clean deleted T3 Code's state" || pass
+run FAKE_T3_VOLUMES='claude-sandbox-gone-9-t3' -- clean
+case "$ERR" in *"for /src/proj"*"volume rm claude-sandbox-gone-9-t3"*) pass ;; *) fail "clean does not name a t3 volume left over: $ERR" ;; esac
 run -- clean --force
 grep -qx 'rm -f claude-sandbox-running-3' "$LOG" && pass || fail "--force did not remove the running container: $(cat "$LOG")"
 case "$ERR" in *"3 container(s) removed, 0 running kept"*) pass ;; *) fail "--force summary: $ERR" ;; esac

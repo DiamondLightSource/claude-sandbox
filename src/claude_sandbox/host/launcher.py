@@ -26,6 +26,9 @@ from .options import Options
 
 IMAGE = "ghcr.io/diamondlightsource/claude-sandbox:latest"
 VERSION_LABEL = "io.diamondlightsource.claude-sandbox.launcher-version"
+# On the volume that keeps a project's ~/.t3: the project's path.
+T3_LABEL = "io.diamondlightsource.claude-sandbox.t3-project"
+T3_STATE = "/root/.t3"
 # Idle PID 1, also used to identify containers owned by this launcher.
 KEEPER_CMD = 'trap "exit 0" TERM INT; while :; do sleep 60 & wait $!; done'
 KEEPER_MARK = "sleep 60 & wait"
@@ -262,7 +265,7 @@ class Launcher:
         self.version = version(env)
         uvx = env.get("CLAUDE_SANDBOX_LAUNCHER") == "uvx"
         self.self_name = "uvx claude-sandbox" if uvx else "claude-sandbox"
-        self.recreate = f"{self.self_name} --recreate" + " t3" * opts.unmask_proc
+        self.recreate = f"{self.self_name} --recreate" + " t3" * opts.t3_code
         self.image = env.get("CLAUDE_SANDBOX_IMAGE") or IMAGE
         self.engine = env.get("CLAUDE_SANDBOX_ENGINE") or "podman"
         home = env.get("HOME") or os.path.expanduser("~")
@@ -279,6 +282,7 @@ class Launcher:
         self.xauth = f"{home}/.cache/claude-sandbox/xauthority"
         self.project = working_directory(env)
         self.name, self.tag = names(self.project)
+        self.t3_volume = f"{self.name}-t3"
 
     # --- engine calls -------------------------------------------------------
 
@@ -383,6 +387,20 @@ class Launcher:
                 if img and self.call("rmi", img, quiet=True) == 0:
                     say(f"removed image {img}")
         self.clean_venvs()
+        self.list_t3_state()
+
+    def list_t3_state(self) -> None:
+        """Say which T3 Code volumes have no container. They can hold
+        uncommitted work, so deleting one is left to the user."""
+        listing = self.out(
+            "volume", "ls", "--filter", f"label={T3_LABEL}", "--format", "{{.Name}}"
+        )
+        fmt = f'{{{{index .Labels "{T3_LABEL}"}}}}'
+        for volume in (listing or "").split():
+            if not self.exists(volume.removesuffix("-t3")):
+                project = self.out("volume", "inspect", "-f", fmt, volume)
+                say(f"kept T3 Code's threads and worktrees for {project}")
+                note("delete", f"{self.engine} volume rm {volume}")
 
     def clean_venvs(self) -> None:
         """Venvs on the cache volume whose project container is gone, listed
@@ -433,8 +451,12 @@ class Launcher:
         engine = basename(self.engine)
         # The jail masks /proc itself then (bwrap.py). Podman only: rootless, so
         # this container's root has no more than the user's rights over it.
-        if o.unmask_proc and engine == "podman":
+        if o.t3_code and engine == "podman":
             args += ["--security-opt", "unmask=/proc/*"]
+        # This project's alone: not in the shared config or cache, which other
+        # projects' agents can read, and never the host's own ~/.t3.
+        if o.t3_code:
+            args += ["-v", f"{self.t3_volume}:{T3_STATE}"]
         if o.gpu:
             if engine == "podman":
                 args += ["--device", "nvidia.com/gpu=all"]
@@ -529,8 +551,11 @@ class Launcher:
 
     def create(self) -> None:
         os.makedirs(self.shared, exist_ok=True)
-        if self.opts.unmask_proc:
+        if self.opts.t3_code:
             self.require_t3()
+            if not self.has_t3_volume():
+                label = f"{T3_LABEL}={self.project}"
+                self.must("volume", "create", "--label", label, self.t3_volume)
         self.must(*self.create_args())
         say(f"created {self.name}")
         note("image", self.image)
@@ -539,6 +564,9 @@ class Launcher:
             self.warn(
                 f"did not mount {self.skipped_parent}: it contains your home directory"
             )
+
+    def has_t3_volume(self) -> bool:
+        return self.call("volume", "inspect", self.t3_volume, quiet=True) == 0
 
     def require_t3(self) -> None:
         """Refuse before there is a container: one made for T3 Code has no
@@ -574,9 +602,11 @@ class Launcher:
         mounts = self.inspect(
             "{{range .Mounts}}{{println .Destination}}{{end}}", self.name
         )
-        if not self.opts.peers and os.path.dirname(self.project) in (
-            mounts or ""
-        ).split("\n"):
+        mounted = (mounts or "").split("\n")
+        if self.opts.t3_code and T3_STATE not in mounted:
+            self.warn("loses T3 Code's threads and worktrees when recreated")
+            rebuild = True
+        if not self.opts.peers and os.path.dirname(self.project) in mounted:
             self.warn("mounts the parent directory; peers are now off by default")
             rebuild = True
         if self.opts.create_opts:
@@ -621,6 +651,9 @@ class Launcher:
         """Create or reuse the container, then exec ``command`` in it."""
         if self.opts.recreate and self.exists(self.name):
             self.must("rm", "-f", self.name)
+        if self.opts.reset_t3 and self.has_t3_volume():
+            self.must("volume", "rm", self.t3_volume)
+            say("deleted T3 Code's threads, settings and worktrees for this project")
         self.refresh_xauth()
         if self.exists(self.name):
             self.reuse()

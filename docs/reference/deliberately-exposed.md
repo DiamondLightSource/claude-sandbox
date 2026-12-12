@@ -17,7 +17,7 @@ home and runtime masks described in [Architecture](../explanations/architecture.
 | `/etc/claude-gitconfig` | r | Git identity, HTTPS rewrites and forge credential helpers |
 | `/etc/gitconfig` | r | Outer system config remains readable; ordinary Git calls ignore it through `GIT_CONFIG_SYSTEM=/dev/null` |
 | `~/.claude/`, `~/.claude.json` | rw | Claude's login, settings, hooks and memory; Claude and T3 Code sessions only |
-| `~/.t3/` | rw | T3 Code's threads, settings and worktrees; T3 Code sessions only. Container-local, so per project |
+| `~/.t3/` | rw | T3 Code's threads, settings and worktrees; T3 Code sessions only. On a volume of the project's own, which `--recreate` keeps and `--reset-t3` deletes |
 | `~/.codex/` | rw | Codex's state; Codex sessions only. Its `packages` directory is masked |
 | `~/.pi/` | rw | Pi's state, including all configured provider credentials; Pi sessions only |
 | `~/.agents/skills/` | rw | Shared across agents and projects using the same terminal config; any agent can alter skills another later loads |

@@ -27,8 +27,10 @@ class Options:
     mounts_ro: list[str] = field(default_factory=list[str])
     mounts_rw: list[str] = field(default_factory=list[str])
     devices: list[str] = field(default_factory=list[str])
-    # T3 Code's jail needs a container whose /proc the engine did not mask.
-    unmask_proc: bool = False
+    # A container for T3 Code: /proc without the engine's masks, which its jail
+    # needs, and a volume for its state.
+    t3_code: bool = False
+    reset_t3: bool = False
     # The create-time flags as typed, for the warning on reuse.
     create_opts: list[str] = field(default_factory=list[str])
     verb: str = DEFAULT_VERB
@@ -80,6 +82,8 @@ def parse(args: list[str], verbs: Collection[str], version: str) -> Options:
         arg = args[i]
         if arg == "--recreate":
             opts.recreate = True
+        elif arg == "--reset-t3":
+            opts.recreate = opts.reset_t3 = True
         elif arg == "--bridge":
             opts.host_net = False
             opts.create_opts.append(arg)
@@ -121,6 +125,8 @@ def parse(args: list[str], verbs: Collection[str], version: str) -> Options:
         opts.verb, opts.tail = rest[0], rest[1:]
     else:
         opts.tail = rest
+    if opts.reset_t3 and opts.verb != "t3":
+        raise Stop(1, "claude-sandbox: --reset-t3 goes before t3 only")
     return opts
 
 

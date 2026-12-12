@@ -77,7 +77,7 @@ def container(ns: argparse.Namespace) -> tuple[str, str]:
 def t3(ns: argparse.Namespace) -> int:
     """a sandboxed T3 Code server and its window (image built WITH_T3=1)"""
     opts = options(ns)
-    opts.unmask_proc = True
+    opts.t3_code = True
     args = opts.tail
     command = [launcher.SH, "-c", T3_SCRIPT, f"{launcher.IN_CONTAINER}/t3", *args]
     port = serving_port(PROFILES["t3"], args)

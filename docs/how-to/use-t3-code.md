@@ -138,9 +138,30 @@ administrator already has a policy there, the installer leaves it and warns.
 ## What is kept
 
 Claude's login is the shared one. T3 Code's own threads, settings and worktrees
-are in `~/.t3` in the project's container, and are lost with `--recreate`. An
-agent can change them, as it can change `~/.claude`, so a bad session can
-affect later ones in the same project, still inside the jail.
+are in `~/.t3`. `claude-sandbox t3` keeps that folder on a volume of the
+project's own, so it survives `--recreate`. The host's `~/.t3` is never used, and
+other projects' sandboxes cannot read the volume. To work on several
+repositories with one list of threads, start T3 Code in the folder that holds
+them.
+
+An agent can change `~/.t3`, as it can change `~/.claude`, so a bad session can
+affect later ones in the same project, still inside the jail. To start afresh:
+
+```bash
+claude-sandbox --reset-t3 t3
+```
+
+```{warning}
+That also deletes uncommitted work in worktrees that T3 Code made, because
+their files are in `~/.t3`. Commits are safe in the project's own `.git`. On the
+host, `git worktree list` shows those worktrees as prunable: do not prune them.
+```
+
+`claude-sandbox clean` removes the container and keeps the volume. It lists the
+volumes whose container is gone, with the command that deletes each.
+
+In your own devcontainer, mount a volume at `/root/.t3` to keep it across a
+rebuild.
 
 ## On Windows
 
