@@ -91,6 +91,11 @@ and reads every table back before the agent starts; anything else refuses
 the launch. Explicit loopback relays expose the
 whole service on their selected port.
 
+Routing governs IP only, so a session may also create no sockets but Unix, IP
+and netlink ones, whether or not the jail is on ({ref}`adr-socket-filter`).
+Packet, CAN, Bluetooth and VM (`AF_VSOCK`) sockets fail with "Address family
+not supported", and 32-bit x86 programs cannot open a socket at all.
+
 This limits lateral movement to internal hosts and lab devices. It does not
 filter internet domains or prevent uploading readable data to the internet.
 If that is required, apply an egress policy at the container boundary.

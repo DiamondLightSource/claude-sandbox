@@ -24,7 +24,7 @@ from errno import ENOENT
 from types import FrameType
 from typing import NoReturn
 
-from . import jail
+from . import jail, seccomp
 from .bwrap import (
     ENTRY_POINTS,
     GITCONFIG_PATH,
@@ -71,6 +71,9 @@ SHIM = (
     "exec /usr/libexec/claude-sandbox/venv/bin/python -I -m claude_sandbox"
     ' _shadow "${0##*/}" -- "$@"\n'
 )
+
+# Where bwrap reads the seccomp filter. Any number bash leaves free.
+SECCOMP_FD = "9"
 
 ExecVE = Callable[[str, list[str], Mapping[str, str]], NoReturn]
 
@@ -553,11 +556,14 @@ def terminal_command(
     (ADR 26).
     """
     script, bwrap = _tool(host, "script"), _tool(host, "bwrap")
+    # The filter and the descriptor bwrap reads it from go in together.
     # exec -c gives bwrap an empty environment. --clearenv clears only the
     # agent's: bwrap itself keeps running as the session's PID 1, as the same
     # user, so the agent can read /proc/PID/environ of it, and that holds
     # whatever bwrap was started with.
-    command = f"exec -c {shlex.join([bwrap, *argv[1:]])}"
+    command = "exec -c "
+    command += shlex.join([bwrap, "--seccomp", SECCOMP_FD, *argv[1:]])
+    command += f" {seccomp.shell_redirect(int(SECCOMP_FD))}"
     return (
         [script, "--return", "-q", "-E", "never", "-c", command, "/dev/null"],
         {**env, "SHELL": "/bin/bash"},

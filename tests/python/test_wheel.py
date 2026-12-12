@@ -25,6 +25,7 @@ LAUNCH_PATH = (
     "gitconfig",
     "jail",
     "profiles",
+    "seccomp",
     "shadow",
     "tools",
 )

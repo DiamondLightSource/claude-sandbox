@@ -6,7 +6,8 @@ Date: 2026-06-17
 
 ## Status
 
-Accepted
+Accepted. Extended by {ref}`ADR 31 <adr-socket-filter>` (2026-12-12), for the
+sockets that routing does not govern.
 
 Amended 2026-10-07 (5.0): the holder flushes the mirrored main table,
 rebuilds exactly the allowlist and verifies it fail-closed; layering

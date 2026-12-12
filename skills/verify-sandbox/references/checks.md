@@ -1,4 +1,4 @@
-## The 22 checks
+## The 23 checks
 
 ### Check 01 — IS_SANDBOX sentinel
 
@@ -328,3 +328,15 @@ When the variable is unset the check passes with a note: no writable
 directory precedes the shadow. A directory that does not exist at launch
 cannot be covered without creating it; the shadow's launch-time refusal
 covers what a session leaves there.
+
+### Check 23 — socket filter
+
+The egress jail is a routing table, so it governs IP only. `AF_VSOCK`, a
+virtual machine's channel to its host (Windows, under WSL), ignores network
+namespaces. bwrap loads a seccomp filter (`seccomp.py`) that lets a session
+create Unix, IPv4, IPv6 and netlink sockets and refuses every other family
+with `EAFNOSUPPORT`. The check creates one socket of each kind and connects
+none of them.
+
+It also makes one bad `io_uring_setup` call, which the filter must answer
+with `ENOSYS`: a ring can create sockets without `socket(2)`.

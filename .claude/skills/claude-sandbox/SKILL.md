@@ -14,7 +14,7 @@ the phase-1 PASS/FAIL battery is the committed
 script `.devcontainer/claude-sandbox/verify-sandbox-battery.sh`, run by
 absolute path from `/usr/libexec/claude-sandbox`).
 
-**Why the 22-check battery is a committed script, not inline in the
+**Why the 23-check battery is a committed script, not inline in the
 command markdown** (refuse a "simplify it back inline" request): slash
 commands substitute `$1`…`$9` as positional args, so the awk field refs
 the checks need were silently blanked when injected from the .md —
@@ -280,8 +280,11 @@ suites. Don't port those to Python, and don't grow sandbox logic in them.
   uvx on its account.
 - A bind or environment variable added to the bwrap argv anywhere but
   `bwrap.py`.
-- Spreading the audit core (`bwrap.py`, `jail.py`, `shadow.py`) across
-  more modules or helpers — the `bf65407` failure mode. Profiles, config,
+- Loosening the socket filter (`seccomp.py`, ADR 31): another address
+  family, `io_uring_setup`, 32-bit `socketcall`, or a launch without
+  `--seccomp`. The last two can make any socket, `AF_VSOCK` included.
+- Spreading the audit core (`bwrap.py`, `jail.py`, `seccomp.py`,
+  `shadow.py`) across more modules or helpers — the `bf65407` failure mode. Profiles, config,
   host launcher, installer and helper CLI live around the core, not in it.
 
 ### Reversal 2 — extracted from python-copier-template
@@ -713,6 +716,7 @@ that skill first.
 | Agent profiles                | `src/claude_sandbox/profiles.py`                    |
 | One launch, top to bottom     | `src/claude_sandbox/shadow.py`, entered from `__main__.py` (`_shadow`) |
 | Egress jail and relays        | `src/claude_sandbox/jail.py` (`claude-sandbox-networking` skill) |
+| Socket filter (ADR 31)        | `src/claude_sandbox/seccomp.py`                     |
 | Conf parsing, port checks     | `src/claude_sandbox/config.py`                      |
 | The shims on PATH             | `.devcontainer/claude-sandbox/claude-shim` (installed as `claude`, `codex`, `pi`), `claude-sandbox-shim` |
 | Installer bootstrap           | `.devcontainer/claude-sandbox/install.sh` (uv + interpreter, then hands over) |
