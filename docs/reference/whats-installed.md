@@ -30,7 +30,7 @@ into your own devcontainer.
 | `/etc/claude-gitconfig` | Curated Git config, refreshed from your identity at agent launch |
 | `/etc/claude-code/managed-settings.json` | Disables Claude's updater; preserves existing administrator settings and hooks |
 | `/etc/codex/managed_config.toml` | Disables Codex startup update checks; an administrator-owned file is left unchanged with a warning |
-| `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude; an administrator-owned file is left unchanged with a warning |
+| `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude, Codex and Pi, the last two of which refuse unless [`t3-agent`](configuration.md) names them; an administrator-owned file is left unchanged with a warning |
 | `/etc/claude-sandbox.conf` | [Sandbox configuration](configuration.md) |
 
 The installer adds `passt` (providing `pasta`) for the network jail. Custom
@@ -89,7 +89,8 @@ The Claude download dominates what remains, and every installation needs it.
 
 ## User state
 
-Each agent sees only its own state, plus the shared skills and forge stores.
+Each agent sees only its own state, plus the shared skills and forge stores. T3
+Code's jail holds Claude's, and that of any agent `t3-agent` names.
 With `/user-terminal-config` mounted, agent state and shared skills persist
 across rebuilds; forge tokens remain container-local.
 

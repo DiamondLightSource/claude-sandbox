@@ -77,18 +77,24 @@ container's own, and the browser cannot reach it.
 
 ## Codex and Pi
 
-T3 Code runs Claude only, until you name the others in
-`~/.config/claude-sandbox.conf` on the host, or in
-`.devcontainer/claude-sandbox.conf`:
+T3 Code runs Claude only, until you name the others in `claude-sandbox.conf`:
 
 ```ini
 t3-agent = codex
 t3-agent = pi
 ```
 
-Restart `claude-sandbox t3` for it to take effect. Sign in first with
-`claude-sandbox codex` or `claude-sandbox pi`: sign-in pages do not open in T3
-Code's window.
+- **With the host launcher,** that is `~/.config/claude-sandbox.conf`. Run
+  `claude-sandbox --recreate t3` afterwards: a container takes a new file only
+  when it is created. Your threads are kept, but forge logins must be re-done.
+  The file replaces the image's settings, so
+  [keep the defaults you need](use-the-container-image.md#configure-the-sandbox).
+- **In your own devcontainer,** it is `/etc/claude-sandbox.conf`; see
+  [how to keep it across rebuilds](sandbox-a-team-devcontainer.md). Then restart
+  `t3`.
+
+Sign in first with `claude-sandbox codex` or `claude-sandbox pi`: a sign-in that
+returns to a local port cannot finish from T3 Code's window.
 
 ```{warning}
 Agents in one T3 Code server share one jail. Each can read and change the

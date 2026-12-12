@@ -472,8 +472,9 @@ def plan_codex_managed(layout: Layout, options: Options) -> list[Action]:
 
 
 def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
-    """T3 Code's managed policy: no remote access, only Claude, and Claude
-    only through the shadow. An administrator's own policy is left alone,
+    """T3 Code's managed policy: no remote access, and only Claude, Codex
+    and Pi, each through its shadow, which refuses the last two unless the conf
+    names them (``t3-agent``). An administrator's own policy is left alone,
     with a warning, since it may be stricter."""
     if not wants_t3(layout, options):
         return []
