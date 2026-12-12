@@ -2,7 +2,8 @@
 # Root-owned entry point for Pi. Pi has no equivalent of Codex's managed
 # requirements tier: this is a launch guard, not a vendor-enforced prompt hook.
 set -euo pipefail
-if [ "${IS_SANDBOX:-}" != 1 ] || [ "${IS_SANDBOX_AGENT:-}" != pi ]; then
+# T3 Code starts Pi in its own jail, if the user turned that on.
+if [ "${IS_SANDBOX:-}" != 1 ] || [[ "${IS_SANDBOX_AGENT:-}" != @(pi|t3) ]]; then
     echo 'claude-sandbox: Pi must be started through the sandboxed pi command.' >&2
     exit 2
 fi

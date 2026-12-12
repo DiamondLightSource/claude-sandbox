@@ -124,7 +124,9 @@ check_03() {
         codex) own='\.codex' ;;
         pi)    own='\.pi' ;;
         # T3 Code starts Claude inside its own jail, so it holds both.
-        t3)    own='\.claude|\.claude\.json|\.t3' ;;
+        t3)    own='\.claude|\.claude\.json|\.t3'
+               # And the agents the user gave it (t3-agent).
+               for agent in ${CLAUDE_SANDBOX_T3_AGENTS:-}; do own+="|\.$agent"; done ;;
         *)     own='\.claude|\.claude\.json' ;;
     esac
     # .agents is allowed for every agent, but only as the parent of the
@@ -415,7 +417,7 @@ check_21() {
     # already wrote a binary tree there.
     [ -z "$(ls -A "$pkgs" 2>/dev/null)" ]
 }
-if [ "${IS_SANDBOX_AGENT:-claude}" = "codex" ]; then
+if [ "${IS_SANDBOX_AGENT:-claude}" = "codex" ] || [[ " ${CLAUDE_SANDBOX_T3_AGENTS:-} " == *" codex "* ]]; then
     if check_21; then
         result 21 "agent binary mask: ~/.codex/packages is an empty tmpfs" 0
     else

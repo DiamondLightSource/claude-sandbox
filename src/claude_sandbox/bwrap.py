@@ -357,7 +357,8 @@ def bwrap_build(
     for skill_dir in probe.glob(_glob.escape(shipped_skills_dir) + "/*/"):
         skill_dir = skill_dir.removesuffix("/")
         name = skill_dir.rpartition("/")[2]
-        argv += ["--ro-bind", skill_dir, f"{home}/{profile.skills_rel}/{name}"]
+        for rel in (profile.skills_rel, *profile.more_skills):
+            argv += ["--ro-bind", skill_dir, f"{home}/{rel}/{name}"]
     # $HOME/.local/share bulk-bound for host XDG data dirs (helm plugins,
     # krew, uv Python, etc.). Two sub-dirs stay ephemeral via tmpfs:
     #   applications/  Claude Code writes a .desktop URL handler here;

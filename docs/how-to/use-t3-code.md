@@ -75,6 +75,34 @@ claude-sandbox t3 --port 3774
 It needs the launcher's default host networking: with `--bridge` the port is the
 container's own, and the browser cannot reach it.
 
+## Codex and Pi
+
+T3 Code runs Claude only, until you name the others in
+`~/.config/claude-sandbox.conf` on the host, or in
+`.devcontainer/claude-sandbox.conf`:
+
+```ini
+t3-agent = codex
+t3-agent = pi
+```
+
+Restart `claude-sandbox t3` for it to take effect. Sign in first with
+`claude-sandbox codex` or `claude-sandbox pi`: sign-in pages do not open in T3
+Code's window.
+
+```{warning}
+Agents in one T3 Code server share one jail. Each can read and change the
+others' logins, settings and history, and send them to the open internet. On
+their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
+```
+
+- T3 Code still lists Codex when it is off, with the line to add.
+- Pi is also off in T3 Code's own settings: turn it on under **Settings →
+  Providers**.
+- Leave Codex on **Full access**, T3 Code's default. In the other modes Codex
+  wraps each command in a sandbox of its own, which cannot start inside this one,
+  so the commands fail. Full access is still inside the jail.
+
 ## Why a separate window
 
 The agent controls what the page shows, and a normal browser can reach your
@@ -132,7 +160,7 @@ supported on the host.
 `/etc/t3code/policy.json` is owned by root and read-only in the jail. It turns
 off T3 Connect, LAN and Tailscale access, linked environments, the preview
 tunnel, webhooks, telemetry, self-update, agent browser tools, and every agent
-but Claude. The server does not start without a policy file. If an
+but Claude, Codex and Pi, which can run only as the sandbox installed them. The server does not start without a policy file. If an
 administrator already has a policy there, the installer leaves it and warns.
 
 ## What is kept

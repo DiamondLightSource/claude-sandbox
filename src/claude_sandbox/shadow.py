@@ -38,6 +38,7 @@ from .bwrap import (
 from .config import (
     CONFIG_PATH,
     MODEL_PORT_ERROR,
+    T3_AGENTS,
     Config,
     egress_jail_enabled,
     lines,
@@ -45,6 +46,7 @@ from .config import (
     parse_config,
     resolve_workspace_root,
     with_callback_port,
+    words,
 )
 from .errors import SandboxError
 from .gitconfig import render_gitconfig
@@ -57,6 +59,7 @@ from .profiles import (
     detect_agent,
     filter_chrome_args,
     serving_port,
+    with_agents,
 )
 from .tools import (
     TOOL_PATH,
@@ -157,6 +160,7 @@ def run(
         _check_port_free(port, profile.label)
         env = with_callback_port(env, port)
     config = Config.from_env(env)
+    profile = with_agents(host.profiles, profile, words(config.t3_agents))
     _check_local_model_port(config)
     write_gitconfig(host, env, no_forge=config.no_forge)
     if not verify:
@@ -255,6 +259,18 @@ def _nested_launch(
     here too, so a nested spawn can't re-enable the browser-extension
     channel.
     """
+    outer = host.profiles.get(env.get("IS_SANDBOX_AGENT", ""))
+    if (
+        outer
+        and profile.name in outer.optional
+        and profile.name not in words(env.get(T3_AGENTS, ""))
+    ):
+        # Its folder is not in this jail: a login made here would be lost.
+        _refuse(
+            f"claude-sandbox: {profile.label} is off in {outer.label}. To turn it on,"
+            f" put `t3-agent = {profile.name}` in claude-sandbox.conf, then"
+            f" restart {outer.label}."
+        )
     user = filter_chrome_args(args) if profile.filter_chrome else list(args)
     command = agent_exec_argv(profile, env.get("HOME") or "/root", verify=verify)
     _exec(host, command[0], [*command, *user], env)
@@ -476,21 +492,21 @@ def prepare_shipped_skills(
     on the host, and an empty dir masks nothing, so only a non-empty one, or
     a non-directory, warns.
     """
-    skills_dir = f"{home}/{profile.skills_rel}"
     # `*/` matches directories and links to them, never dot-directories.
-    for skill in sorted(glob.glob(glob.escape(shipped_skills_dir) + "/*/")):
-        name = skill.removesuffix("/").rpartition("/")[2]
-        os.makedirs(skills_dir, exist_ok=True)
-        host_skill = f"{skills_dir}/{name}"
-        if (
-            os.path.islink(host_skill)
-            or (os.path.exists(host_skill) and not os.path.isdir(host_skill))
-            or _has_entries(host_skill)
-        ):
-            term.warn(
-                f"~/{profile.skills_rel}/{name} is shadowed by the shipped skill"
-                " for this session."
-            )
+    skills = sorted(glob.glob(glob.escape(shipped_skills_dir) + "/*/"))
+    for rel in (profile.skills_rel, *profile.more_skills):
+        for skill in skills:
+            name = skill.removesuffix("/").rpartition("/")[2]
+            os.makedirs(f"{home}/{rel}", exist_ok=True)
+            host_skill = f"{home}/{rel}/{name}"
+            if (
+                os.path.islink(host_skill)
+                or (os.path.exists(host_skill) and not os.path.isdir(host_skill))
+                or _has_entries(host_skill)
+            ):
+                term.warn(
+                    f"~/{rel}/{name} is shadowed by the shipped skill for this session."
+                )
 
 
 def _has_entries(path: str) -> bool:

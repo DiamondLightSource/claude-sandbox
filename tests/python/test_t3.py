@@ -17,6 +17,7 @@ import pytest
 from claude_sandbox import bwrap, installer, shadow
 from claude_sandbox.bwrap import Probe, bwrap_build
 from claude_sandbox.config import CALLBACK_PORTS, Config, with_callback_port
+from claude_sandbox.errors import SandboxError
 from claude_sandbox.installer import system
 from claude_sandbox.installer.actions import Action, Warn, Write
 from claude_sandbox.installer.steps import (
@@ -28,7 +29,7 @@ from claude_sandbox.installer.steps import (
     plan_shadow,
     plan_t3_policy,
 )
-from claude_sandbox.profiles import LIBEXEC, PROFILES, serving_port
+from claude_sandbox.profiles import LIBEXEC, PROFILES, serving_port, with_agents
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / ".devcontainer/claude-sandbox"
@@ -72,6 +73,58 @@ def test_the_jail_holds_claude_and_t3_and_no_other_agent() -> None:
     i = argv.index("/h/.local/bin/claude")
     assert argv[i - 2 : i] == ["--ro-bind", f"{LIBEXEC}/claude"]
     assert argv[argv.index("--") :] == ["--", f"{LIBEXEC}/t3-run", "--port", "1"]
+
+
+class Skilled(Home):
+    def glob(self, pattern: str) -> list[str]:
+        return ["/skills/tips/"] if pattern.startswith("/skills") else []
+
+
+def test_other_agents_join_only_by_name() -> None:
+    assert with_agents(PROFILES, T3, []) is T3
+    assert with_agents(PROFILES, PROFILES["claude"], ["codex"]) is PROFILES["claude"]
+    env = {"HOME": "/h", "PATH": "/usr/local/bin"}
+
+    def build(*names: str) -> str:
+        profile = with_agents(PROFILES, T3, names)
+        argv = bwrap_build(
+            profile, Config(), env, "/w", T3.real, [],
+            probe=Skilled(), shipped_skills_dir="/skills",
+        )  # fmt: skip
+        return " ".join(argv)
+
+    codex = build("codex", "codex")
+    assert "--bind /h/.codex /h/.codex" in codex and "/h/.pi" not in codex
+    # The codex profile's protections come with its folder.
+    assert codex.index("--tmpfs /h/.codex/packages") > codex.index("--bind /h/.codex")
+    assert "--setenv CODEX_UPDATE_DISABLED 1" in codex
+    assert "--setenv CLAUDE_SANDBOX_T3_AGENTS codex --" in codex
+    assert "--ro-bind /skills/tips /h/.codex/skills/tips" in codex
+    both = build("pi", "codex")
+    assert "--bind /h/.pi /h/.pi" in both
+    assert "--setenv CLAUDE_SANDBOX_T3_AGENTS codex pi --" in both
+    with pytest.raises(SandboxError, match="t3-agent = cursor"):
+        build("pi", "cursor")
+
+
+@pytest.mark.parametrize(
+    ("outer", "named", "runs"),
+    [("t3", "", False), ("t3", "pi", False), ("t3", "pi codex", True)]
+    + [("claude", "", True)],
+)
+def test_an_agent_that_is_off_says_so(
+    outer: str, named: str, runs: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = {"IS_SANDBOX": "1", "IS_SANDBOX_AGENT": outer}
+    env["CLAUDE_SANDBOX_T3_AGENTS"] = named
+
+    def execve(path: str, argv: list[str], env: object) -> Any:
+        raise SystemExit(f"ran {path}")
+
+    with pytest.raises(SystemExit) as end:
+        shadow.run("codex", ["--version"], env, shadow.Host(execve=execve))
+    assert (end.value.code == f"ran {LIBEXEC}/codex-launch") == runs
+    assert ("`t3-agent = codex`" in capsys.readouterr().err) != runs
 
 
 class Unmasked(Home):
@@ -288,9 +341,15 @@ def test_the_policy_closes_remote_access(tmp_path: Path) -> None:
     assert limits["clients"] == ["local-browser"]
     for name in ("connect", "linkedEnvironments", "previewTunnel", "webhookTasks"):
         assert limits[name] is False
-    assert limits["providers"]["allowedDrivers"] == ["claudeAgent"]
-    claude = limits["providers"]["instances"]["claudeAgent"]
-    assert claude == {"locked": True, "binaryPath": "/usr/local/bin/claude"}
+    # Only the sandbox's own commands, which say so when an agent is off.
+    commands = {"claudeAgent": "claude", "codex": "codex", "pi": "pi"}
+    assert limits["providers"] == {
+        "allowedDrivers": list(commands),
+        "instances": {
+            driver: {"locked": True, "binaryPath": f"/usr/local/bin/{command}"}
+            for driver, command in commands.items()
+        },
+    }
 
 
 @pytest.mark.parametrize("theirs", ['{"organization": "DLS"}', "[]", "not json"])
