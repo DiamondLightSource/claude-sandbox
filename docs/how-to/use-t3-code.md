@@ -144,6 +144,11 @@ other projects' sandboxes cannot read the volume. To work on several
 repositories with one list of threads, start T3 Code in the folder that holds
 them.
 
+Worktrees that T3 Code makes are in `~/.t3` too, so git on the host cannot see
+their files and lists them as prunable. Do not run `git worktree prune` there
+while you want them. `git gc` also drops the entry of a worktree left unused for
+three months; `git config gc.worktreePruneExpire never` in the project stops that.
+
 An agent can change `~/.t3`, as it can change `~/.claude`, so a bad session can
 affect later ones in the same project, still inside the jail. To start afresh:
 
@@ -153,8 +158,8 @@ claude-sandbox --reset-t3 t3
 
 ```{warning}
 That also deletes uncommitted work in worktrees that T3 Code made, because
-their files are in `~/.t3`. Commits are safe in the project's own `.git`. On the
-host, `git worktree list` shows those worktrees as prunable: do not prune them.
+their files are in `~/.t3`. Commits are safe in the project's own `.git`. Run
+`git worktree prune` afterwards, to free the branches they had checked out.
 ```
 
 `claude-sandbox clean` removes the container and keeps the volume. It lists the

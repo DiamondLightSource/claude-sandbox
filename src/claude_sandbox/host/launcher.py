@@ -649,6 +649,8 @@ class Launcher:
 
     def session(self, command: list[str], *, pause: bool) -> int:
         """Create or reuse the container, then exec ``command`` in it."""
+        if self.opts.reset_t3:
+            self.require_t3()  # before anything is deleted
         if self.opts.recreate and self.exists(self.name):
             self.must("rm", "-f", self.name)
         if self.opts.reset_t3 and self.has_t3_volume():
