@@ -101,6 +101,7 @@ run -- shell;      case "$(exec_line)" in *"bash \"\$@\" _ bash") pass ;; *) fai
 run SHELL=/usr/bin/zsh -- shell;            case "$(exec_line)" in *" _ bash"|*" _ zsh") pass ;; *) fail "shell verb default: $(exec_line)" ;; esac
 run SHELL=/usr/bin/zsh CLAUDE_SANDBOX_SHELL=fish -- shell -c ls; case "$(exec_line)" in *" _ fish -c ls") pass ;; *) fail "CLAUDE_SANDBOX_SHELL override: $(exec_line)" ;; esac
 run CLAUDE_SANDBOX_SHELL=fish --; assert_not_contains "shell choice is not baked at create" "$(create_line)" "-e CLAUDE_SANDBOX_SHELL=fish"
+run CLAUDE_SANDBOX_BROWSER=/opt/chrome --; assert_not_contains "browser choice is not baked at create" "$(create_line)" "CLAUDE_SANDBOX_BROWSER"
 run -- --resume;   case "$(exec_line)" in *$AT"claude --resume") pass ;; *) fail "agent args without verb: $(exec_line)" ;; esac
 run -- version;    case "$(exec_line)" in *$AT"claude-sandbox version") pass ;; *) fail "version verb not forwarded: $(exec_line)" ;; esac
 run -- gh-auth;    case "$(exec_line)" in *$AT"claude-sandbox gh-auth") pass ;; *) fail "gh-auth verb not forwarded: $(exec_line)" ;; esac

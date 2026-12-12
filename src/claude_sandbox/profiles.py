@@ -158,7 +158,7 @@ PROFILES: Mapping[str, AgentProfile] = {
     ),
     # T3 Code's server, not an agent itself: it starts Claude, terminals,
     # project scripts and git, so the whole server is jailed and all of them
-    # inherit the jail. Its page is opened outside, over one relayed port
+    # inherit the jail. Its window runs outside, over one relayed port
     # (docs/how-to/use-t3-code.md).
     "t3": AgentProfile(
         name="t3",

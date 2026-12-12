@@ -57,6 +57,7 @@ COMMANDS = {
         Command(host.codex, rest, raw=True),
         Command(host.pi, rest, raw=True),
         Command(host.t3, rest, raw=True),
+        Command(host.t3_browser, host.t3_browser_arguments),
         Command(host.shell, rest, raw=True),
         Command(host.clean, host.clean_arguments),
         Command(helpers.gh_auth, helpers.gh_auth_arguments),
@@ -91,8 +92,8 @@ Helpers run inside the project container, as its installed claude-sandbox.
 
 Environment: CLAUDE_SANDBOX_IMAGE, CLAUDE_SANDBOX_ENGINE (podman|docker),
 CLAUDE_SANDBOX_SHARED_CONFIG, CLAUDE_SANDBOX_CONF, CLAUDE_SANDBOX_SHELL,
-CLAUDE_SANDBOX_CACHE; any other CLAUDE_SANDBOX_* is passed to the container
-when it is created.
+CLAUDE_SANDBOX_CACHE, CLAUDE_SANDBOX_BROWSER (for t3); any other
+CLAUDE_SANDBOX_* is passed to the container when it is created.
 """
 
 

@@ -105,9 +105,19 @@ jobs:
       - name: pyright
         run: uv run pyright
 
+      # For the T3 window's network namespace (test_t3_browser.py), whose
+      # tests skip where the system refuses one: run them again, required.
+      - name: Allow unprivileged userns on Ubuntu 24.04
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # Coverage settings, including fail_under = 95, live in pyproject.toml.
       - name: pytest with coverage
         run: uv run pytest --cov
+
+      - name: The T3 window's isolation tests must not skip
+        run: uv run pytest tests/python/test_t3_browser.py
+        env:
+          JAIL_NETNS_REQUIRE: "1"
 
   wheel:
     # The PyPI front door (ADR 23): build the wheel from the root
