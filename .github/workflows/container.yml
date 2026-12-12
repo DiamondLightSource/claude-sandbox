@@ -267,6 +267,9 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          # By default every tag becomes `latest`, a beta included.
+          flavor: |
+            latest=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
           tags: |
             type=ref,event=tag
             type=raw,value=latest,enable={{is_default_branch}}

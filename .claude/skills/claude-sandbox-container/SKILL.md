@@ -83,8 +83,11 @@ already extended here:
   canonical `/etc/claude-sandbox.conf`; the installer's `--container-start`
   detects the mount (`steps.is_mount`) and skips re-stamping
   (`test_installer_units.test_a_mounted_config_is_left_as_it_is`). Conf stays outside the sandbox rw set.
-- A git tag publishes `ghcr.io/...:<tag>` without touching `:latest`
-  (`latest` is default-branch-only) — beta images are safe to cut anytime.
+- A git tag publishes `ghcr.io/...:<tag>`. A full release also becomes
+  `:latest`, as each build of `main` does; a tag with a `-` in it (alpha,
+  beta, rc) does not, so beta images are safe to cut anytime. That is the
+  `flavor` setting in `container.yml`: without it the action makes every tag
+  `latest`, as 5.3.0-beta.1 was.
 - **Launcher versioning (notify-only, by design)**: on a tag build CI
   bakes the tag into the Dockerfile `ARG` → OCI label
   `io.diamondlightsource.claude-sandbox.launcher-version` (off a tag, the
