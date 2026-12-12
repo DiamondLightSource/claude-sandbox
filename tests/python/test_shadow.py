@@ -39,6 +39,13 @@ def fake_execve(path: str, argv: list[str], env: Mapping[str, str]) -> NoReturn:
     raise Exec(path, argv, env)
 
 
+def bwrap_argv(ex: Exec) -> list[str]:
+    """The bwrap command script(1) runs, with an empty environment."""
+    command = ex.argv[6]
+    assert command.startswith("exec -c ")
+    return shlex.split(command.removeprefix("exec -c "))
+
+
 @dataclass
 class Fixture:
     root: Path
@@ -142,7 +149,7 @@ def test_launch_wraps_the_bwrap_argv_in_script(
         gitconfig_path=fx.host.gitconfig_path,
     )
     # bwrap by absolute path, so the inner shell looks nothing up.
-    assert shlex.split(ex.argv[6]) == [str(fx.root / "tools/bwrap"), *expected[1:]]
+    assert bwrap_argv(ex) == [str(fx.root / "tools/bwrap"), *expected[1:]]
     assert expected[-3:] == ["--no-chrome", "a b", ""]
     assert ex.env == {**env, "SHELL": "/bin/bash"}
     # What the builder binds exists now.
@@ -163,7 +170,7 @@ def test_launch_wraps_the_bwrap_argv_in_script(
 
 def test_each_agent_launches_its_own_command(fx: Fixture) -> None:
     def command(ex: Exec) -> list[str]:
-        argv = shlex.split(ex.argv[6])
+        argv = bwrap_argv(ex)
         return argv[argv.index("--") + 1 :]
 
     codex, pi = fx.host.profiles["codex"], fx.host.profiles["pi"]
@@ -182,7 +189,7 @@ def test_the_conf_and_the_environment_feed_the_launch(fx: Fixture) -> None:
     )
     fx.env |= {"CLAUDE_SANDBOX_LOCAL_PORTS": "8080", "DOCKER_HOST": "tcp://d"}
     ex = fx.run()
-    argv = shlex.split(ex.argv[6])
+    argv = bwrap_argv(ex)
     assert ["--setenv", "DOCKER_HOST", "tcp://d"] == argv[
         argv.index("DOCKER_HOST") - 1 :
     ][:3]
@@ -210,7 +217,7 @@ def test_codex_and_pi_create_their_own_state(fx: Fixture) -> None:
 
 def test_inherited_gitconfig_path_never_reaches_the_builder(fx: Fixture) -> None:
     fx.env["CLAUDE_SANDBOX_GITCONFIG_PATH"] = "/evil/gitconfig"
-    argv = shlex.split(fx.run().argv[6])
+    argv = bwrap_argv(fx.run())
     assert "/evil/gitconfig" not in argv
 
 
@@ -308,7 +315,7 @@ def test_recursion_guard_execs_the_agent_without_bwrap(fx: Fixture) -> None:
 def test_sandbox_verify_runs_the_battery_without_the_persistence_check(
     fx: Fixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    argv = shlex.split(fx.run("--sandbox-verify").argv[6])
+    argv = bwrap_argv(fx.run("--sandbox-verify"))
     assert argv[-2:] == ["/bin/bash", VERIFY_BATTERY]
     assert capsys.readouterr().err == ""
     assert fx.refused("--sandbox-verify", "x") == 2

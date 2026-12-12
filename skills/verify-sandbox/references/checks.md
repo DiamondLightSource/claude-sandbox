@@ -117,8 +117,11 @@ so the shadow always read-only binds the host's `/proc` instead: the
 process tree is visible even though kernel kill/ptrace scoping is
 intact. Credential-bearing procfs
 entries (`/proc/<pid>/environ`, `/maps`, `/fd`, `/mem`) stay gated by
-`PTRACE_MODE_READ_FSCREDS` + YAMA `ptrace_scope=1`, so leaked
-visibility does not become credential exfil — but see the [threat model](https://diamondlightsource.github.io/claude-sandbox/explanations/threat-model.html)
+`PTRACE_MODE_READ_FSCREDS` + YAMA `ptrace_scope=1` for processes outside
+the sandbox's user namespace, so leaked visibility does not become
+credential exfil. That gate does not cover bwrap itself, which stays inside
+it as the same user: the shadow starts it with an empty environment, so
+there is nothing to read — but see the [threat model](https://diamondlightsource.github.io/claude-sandbox/explanations/threat-model.html)
 for the honest tally.
 
 ### Check 08 — --unshare-ipc
