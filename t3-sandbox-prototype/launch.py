@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""PROTOTYPE: run T3 Code, jailed, in a project's own devcontainer.
+"""PROTOTYPE: a shell in a project's own devcontainer, with jailed agents.
 
 Host needs: rootless podman and uv. Node and the devcontainer CLI are private
 copies (NODE and CLI below). The project's files are never edited: its config is
 read, the sandbox's needs are added, and the result goes to the CLI as an
 override from a private folder.
+
+The shell is in the container, not in the jail. claude, codex, pi and t3 run jailed
+from it. t3 (the file beside this one) runs in the background, and its window
+opens here.
 
     launch.py [--port N] [--yes] [--recreate] [--no-start] [--no-browser] [PROJECT]
 
@@ -19,7 +23,6 @@ import os
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -38,6 +41,11 @@ STATE = Path(
 LABEL = "io.diamondlightsource.t3-sandbox.project"
 LOGINS = "/user-terminal-config"
 T3_RUN = "/usr/libexec/claude-sandbox/t3-run"
+# This checkout's, not the released one: it needs no root on Ubuntu.
+WINDOW = Path(__file__).resolve().parents[1] / "src/claude_sandbox/host/t3_browser.py"
+T3 = Path(__file__).resolve().with_name("t3")
+T3_IN_CONTAINER = "/usr/local/sbin/t3"
+RUN = "/run/t3-sandbox"  # its files in the container
 Config = dict[str, Any]
 
 
@@ -187,12 +195,15 @@ def approve(project: Path, config: Config, record: Path, yes: bool) -> None:
 # --- the container -----------------------------------------------------------
 
 
-def up(project: Path, label: str, override: Path, recreate: bool) -> tuple[str, str]:
+def up(
+    project: Path, label: str, override: Path, recreate: bool, trace: bool
+) -> tuple[str, str]:
     done = devcontainer(
         "up",
         *("--workspace-folder", str(project), "--id-label", label),
         *("--override-config", str(override)),
         *(["--remove-existing-container"] if recreate else []),
+        *(["--log-level", "trace"] if trace else []),
         # Given a terminal, the CLI puts it in raw mode while it sets up, and
         # then newlines no longer return to the first column.
         stdin=subprocess.DEVNULL,
@@ -252,10 +263,16 @@ def copy_git_identity(container: str, project: Path) -> None:
 # --- the window --------------------------------------------------------------
 
 
-def listening(port: int) -> bool:
-    with socket.socket() as s:
-        s.settimeout(2)
-        return s.connect_ex(("127.0.0.1", port)) == 0
+def server(port: int) -> str | None:
+    """Which socket listens on the port: another server's has another number."""
+    for line in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+        fields = line.split()
+        if fields[3] == "0A" and fields[1] in (
+            f"0100007F:{port:04X}",
+            f"00000000:{port:04X}",
+        ):
+            return fields[9]
+    return None
 
 
 def answering(port: int) -> bool:
@@ -268,47 +285,99 @@ def answering(port: int) -> bool:
 
 
 @contextlib.contextmanager
-def window(project: Path, port: int, log: Path) -> Generator[None]:
-    """Open claude-sandbox's confined window once the server answers, and close
-    it when the server ends. Closing the window leaves the server running."""
-    launcher = shutil.which("claude-sandbox")
-    if launcher is None:
-        say("not opening a window: claude-sandbox is not on PATH.")
-        yield
-        return
-    ended = threading.Event()
+def windows(
+    project: Path, container: str, session: str, port: int, log: Path
+) -> Generator[None]:
+    """Open claude-sandbox's confined window each time a server starts on the port,
+    if it is this container's, and when the shell asks for it again. The window
+    closes when that server ends. Closing the window leaves the server running."""
+    ended, asked = threading.Event(), threading.Event()
+    # Ends with the shell, as podman would leave it running in the container.
+    follow = (
+        f"for _ in $(seq 300); do [ ! -s {RUN}/session.{session} ] || break;"
+        f" sleep 0.2; done; read -r pid _ < {RUN}/session.{session};"
+        f' exec tail -n 0 -f --pid="$pid" {RUN}/window.{session}'
+    )
+    asking = subprocess.Popen(
+        ["podman", "exec", container, "sh", "-c", follow],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,  # Ctrl-C is the shell's
+    )
+
+    def listen() -> None:
+        assert asking.stdout
+        for _ in asking.stdout:
+            asked.set()
+
     opened: list[subprocess.Popen[bytes]] = []
+    command = [sys.executable, "-I", str(WINDOW), "--port", str(port)]
+    command += ["--container", "podman", container]
 
-    def open_it() -> None:
-        while not answering(port):
-            if ended.wait(0.5):
-                return
-        command = [launcher, "t3-browser", "--any-server", "--port", str(port)]
-        with log.open("wb") as out:
-            # Its own session, so that one signal ends the browser too. From the
-            # project's folder: the browser's profile (the pairing) is per folder.
-            child = subprocess.Popen(
-                command,
-                cwd=project,
-                stdin=subprocess.DEVNULL,
-                stdout=out,
-                stderr=out,
-                start_new_session=True,
-            )
-        opened.append(child)
-        if child.wait() and not ended.is_set():
-            say(f"the window did not open or failed; see {log}\r")
+    def watch() -> None:
+        shown = server(port)  # another terminal's, which has its own window
+        while not ended.wait(1):
+            now = server(port)
+            again = now == shown and asked.is_set()
+            if now is None or (now == shown and not again) or not answering(port):
+                continue
+            shown = now
+            with log.open("wb") as out:
+                # Its own session, so that one signal ends the browser too. From
+                # the project's folder: the browser's profile is per folder.
+                child = subprocess.Popen(
+                    command,
+                    cwd=project,
+                    stdin=subprocess.DEVNULL,
+                    stdout=out,
+                    stderr=out,
+                    start_new_session=True,
+                )
+            opened.append(child)
+            status = child.wait()
+            asked.clear()  # while it was open
+            if status and not ended.is_set():
+                # The shell has the terminal in raw mode.
+                print(f"\r\nt3-sandbox: no window; see {log}\r", file=sys.stderr)
 
-    opener = threading.Thread(target=open_it, daemon=True)
-    opener.start()
+    threading.Thread(target=listen, daemon=True).start()
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
     try:
         yield
     finally:
         ended.set()
+        asking.terminate()
         for child in opened:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGTERM)
-        opener.join(15)
+            if child.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGTERM)
+        watcher.join(15)
+
+
+# --- the shell ---------------------------------------------------------------
+
+
+def shell(container: str, exec_args: list[str], session: str, port: int) -> int:
+    """The user's usual shell, or bash, until it ends or this terminal does."""
+    settings = {
+        "SESSION": session,
+        "PORT": port,
+        "SHELL": Path(os.environ.get("SHELL") or "bash").name,
+    }
+    try:
+        return devcontainer(
+            "exec",
+            *exec_args,
+            *("env", *(f"T3_SANDBOX_{k}={v}" for k, v in settings.items())),
+            *(T3_IN_CONTAINER, "_session"),
+        ).returncode
+    finally:
+        # If our terminal closed, the shell and what it started would run on
+        # unseen. After an ordinary exit there is nothing left to end.
+        end = ("exec", container, T3_IN_CONTAINER, "_end", session)
+        podman(*end, capture_output=True)
 
 
 def main() -> int:
@@ -317,8 +386,9 @@ def main() -> int:
     p.add_argument("--port", type=int, default=3773)
     p.add_argument("--yes", action="store_true", help="approve the devcontainer")
     p.add_argument("--recreate", action="store_true")
-    p.add_argument("--no-start", action="store_true", help="stop before starting T3 Code")
-    p.add_argument("--no-browser", action="store_true", help="open no window")
+    p.add_argument("--trace", action="store_true", help="log all the CLI does")
+    p.add_argument("--no-start", action="store_true", help="open no shell")
+    p.add_argument("--no-browser", action="store_true", help="open no T3 Code window")
     p.add_argument("--logins", type=Path, default=Path.home() / ".config/terminal-config")
     p.add_argument("--sandbox", default="5.4.0b4", help="claude-sandbox version")
     ns = p.parse_args()
@@ -333,12 +403,6 @@ def main() -> int:
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     ns.logins.mkdir(parents=True, exist_ok=True)
 
-    # Another server there would get our window, and ours would not start.
-    if not ns.no_start and listening(ns.port):
-        stop(
-            f"port {ns.port} is in use, perhaps by a T3 Code server that is still"
-            " running. Stop that one, or choose another with --port."
-        )
     config = read_config(project, label)
     refuse_unsupported(config)
     approve(project, config, state / "approved", ns.yes)
@@ -347,27 +411,29 @@ def main() -> int:
     override = state / "devcontainer.json"
     override.write_text(json.dumps(merged, indent=2))
 
-    container, folder = up(project, label, override, ns.recreate)
+    container, folder = up(project, label, override, ns.recreate, ns.trace)
     install_sandbox(container, ns.sandbox)
     copy_git_identity(container, project)
     say(f"ready: container {container[:12]}, project at {folder}")
     if ns.no_start:
         print(json.dumps({"container": container, "folder": folder, "label": label}))
         return 0
-    say("to reopen the window if you close it, from the project's folder:")
-    say(f"  claude-sandbox t3-browser --any-server --port {ns.port}")
+    if server(ns.port):
+        say(f"port {ns.port} is in use, by T3 Code in another terminal or something else.")
+    # Leave by exception, so that the shell and the window are ended too.
+    for signum in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(signum, lambda *_: sys.exit(1))
+    exec_args = ["--workspace-folder", str(project), "--id-label", label]
+    exec_args += ["--override-config", str(override)]
+    podman("cp", str(T3), f"{container}:{T3_IN_CONTAINER}", check=True)
+    session = str(os.getpid())
     opening = (
         contextlib.nullcontext()
         if ns.no_browser
-        else window(project, ns.port, state / "browser.log")
+        else windows(project, container, session, ns.port, state / "browser.log")
     )
     with opening:
-        return devcontainer(
-            "exec",
-            *("--workspace-folder", str(project), "--id-label", label),
-            *("--override-config", str(override)),
-            *("t3", "--port", str(ns.port)),
-        ).returncode
+        return shell(container, exec_args, session, ns.port)
 
 
 if __name__ == "__main__":

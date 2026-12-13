@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# `t3` in the devcontainer, ahead of claude-sandbox's own, for any shell there.
+# launch.py puts it in /usr/local/sbin. It runs outside the jail.
+#
+#   t3          start T3 Code, jailed, in the background; or, if it is running,
+#               open its window again
+#   t3 stop     stop it
+#   t3 ARGS     T3 Code's own command, jailed
+#
+# launch.py also calls `t3 _session`, the shell it opens, and `t3 _end`.
+real="${T3_SANDBOX_REAL:-/usr/local/bin/t3}"
+run="${T3_SANDBOX_RUN:-/run/t3-sandbox}"
+[ "${IS_SANDBOX:-}" != 1 ] || exec "$real" "$@"
+
+# session.ID holds a shell's "PID PORT"; server, T3 Code's "GROUP ID PORT".
+# The names are checked since a restarted container uses the numbers again.
+in_session() {
+    read -r shell port 2>/dev/null < "$run/session.$1" \
+        && grep -qs _session "/proc/$shell/cmdline"
+}
+running() {
+    read -r group owner port 2>/dev/null < "$run/server" \
+        && kill -0 -- "-$group" 2>/dev/null \
+        && grep -qs t3-sandbox-server "/proc/$group/cmdline"
+}
+
+stop() {
+    running || return 1
+    kill -- "-$group"
+    for _ in $(seq 100); do
+        kill -0 -- "-$group" 2>/dev/null || break
+        sleep 0.1
+    done
+    kill -KILL -- "-$group" 2>/dev/null
+    rm -f "$run/server"
+}
+
+start() {
+    local id="${T3_SANDBOX_SESSION:-}" file log
+    if running; then
+        # launch.py follows this file. The jail cannot write it.
+        echo >> "$run/window.$owner"
+        echo "T3 Code is running. If you closed its window, it opens again now."
+        echo "To stop it: t3 stop"
+        return
+    fi
+    # From a terminal that launch.py did not open, use one that it did.
+    if ! in_session "$id"; then
+        for file in "$run"/session.*; do
+            id="${file##*.}"
+            in_session "$id" && break
+            id=
+        done
+        [ -n "$id" ] || { echo "Start t3-sandbox on the host first." >&2; return 1; }
+    fi
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+        echo "Port $port is in use by something else." >&2
+        return 1
+    fi
+    log="$run/t3.log"
+    (umask 077; : > "$log")  # it holds the pairing code
+    # The server may stop when its input closes: hold that open for as long as
+    # the shell that launch.py opened lives. When the server ends, so does the rest.
+    # shellcheck disable=SC2016
+    setsid bash -c '"$2" --port "$3" < <(tail -f /dev/null --pid="$1"); kill -- -$$' \
+        t3-sandbox-server "$shell" "$real" "$port" < /dev/null > "$log" 2>&1 &
+    echo "$! $id $port" > "$run/server"
+    echo "Starting T3 Code. Its log: $log"
+    for _ in $(seq 120); do
+        sleep 0.5
+        if grep -q 'server is ready' "$log"; then
+            sed -n 's/^Token: */Pairing code: /p' "$log"
+            echo "Its window opens by itself. Close it and T3 Code runs on: t3 opens it"
+            echo "again, and t3 stop stops T3 Code."
+            return
+        fi
+        running || break
+    done
+    stop
+    echo "T3 Code did not start. The end of its log:" >&2
+    tail -n 15 "$log" >&2
+    return 1
+}
+
+# The user's shell, and T3 Code's keeper: launch.py's terminal is this process's.
+session() {
+    local id="$T3_SANDBOX_SESSION" sh answer
+    mkdir -p "$run"
+    : > "$run/window.$id"
+    echo "$$ $T3_SANDBOX_PORT" > "$run/session.$id"
+    sh="$(command -v "${T3_SANDBOX_SHELL:-bash}" || command -v bash)"
+    printf '\n\n'
+    echo "You are in the project's container, OUTSIDE the jail: apt install works here."
+    echo "These run jailed: claude, codex, pi, and t3 (T3 Code, in the background)."
+    while "$sh" -i; running && [ "$owner" = "$id" ]; do
+        read -r -p "T3 Code is still running. Stop it and leave? [Y/n] " answer || break
+        case "$answer" in [nN]*) ;; *) break ;; esac
+    done
+    end "$id"
+}
+
+end() {
+    if running && [ "$owner" = "$1" ]; then stop; fi
+    # Its terminal goes with it, and that hangs up what runs there.
+    if in_session "$1" && [ "$shell" != $$ ]; then kill -HUP "$shell"; fi
+    rm -f "$run/session.$1" "$run/window.$1"
+}
+
+case "${1:-}" in
+    '') start ;;
+    stop) if stop; then echo "T3 Code stopped."; else echo "T3 Code is not running."; fi ;;
+    _session) session ;;
+    _end) end "$2" ;;
+    *) exec "$real" "$@" ;;
+esac

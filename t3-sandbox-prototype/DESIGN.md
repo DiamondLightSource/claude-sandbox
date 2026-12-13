@@ -31,7 +31,7 @@ complicated. A separate project lets each stay good at one thing.
 | 3 | Add what the sandbox needs at launch; never edit the project | Agreed |
 | 4 | Nothing new for the user to install on the host | Agreed |
 | 5 | An image of its own, for projects with no devcontainer or when the user prefers it | Agreed |
-| 6 | Reuse `claude-sandbox`'s jail as a pinned dependency; do not fork it | **To confirm** |
+| 6 | Reuse `claude-sandbox`'s jail as a pinned dependency; do not fork it | Agreed |
 | 7 | Refuse devcontainers that do not run as root, and Docker Compose ones, at first | **To confirm** |
 | 8 | Ask before using a devcontainer that is new or has changed | **To confirm** |
 
@@ -63,6 +63,24 @@ says why and suggests `--image`; it does not switch by itself.
 
 The host needs uv, rootless podman, and Chrome, Chromium or Edge for the window.
 
+### A shell, not only T3 Code
+
+Decided 2026-12-13. A launch ends in the user's usual shell, if the container has
+it, or bash. It is in the project's container, **outside the jail**, where the user can install packages or log in to GitHub.
+`claude`, `codex`, `pi` and `t3` each start jailed from there. The launch says that
+it is not jailed, as whatever the user runs there, a test the agent edited
+included, has the container's rights.
+
+`t3` runs in the background and prints its pairing code and where its log is. The
+launcher, on the host, watches the port and opens the window. Closing the window
+leaves T3 Code running, and `t3` opens it again. That is the one thing the
+container can ask of the host: the launcher follows a file there, which the jail
+cannot write, and ignores what it says. T3 Code stops when the shell ends, after
+asking, so that nothing runs on unseen. A second launch opens a second shell in
+the same container.
+
+Packages installed by hand last until the container is rebuilt.
+
 ## How a launch works
 
 1. **Read** the project's `devcontainer.json` with the devcontainer CLI, which
@@ -75,8 +93,8 @@ The host needs uv, rootless podman, and Chrome, Chromium or Edge for the window.
 6. **Check** the container that resulted, then **install** the pinned sandbox if
    it is not there, with the documented `uvx claude-sandbox@VERSION install`. If
    the container has no uv, copy in the host's.
-7. **Run** T3 Code in the jail, and open its window when the server answers. The
-   window closes when the server stops.
+7. **Open a shell** in the container. When the user runs `t3` there, open its
+   window once the server answers. The window closes when the server stops.
 
 Step 4 adds:
 
@@ -109,7 +127,7 @@ install script, which fetches a private Node, is the fallback.
 | Claude, Codex and Pi in a terminal | The approval step |
 | T3 Code's profile, `t3-run` and managed policy | T3 Code's window and links (`t3_browser.py`, `t3_links.py`: about 1,000 lines, moved) |
 | Installing T3 Code (`WITH_T3`, `T3_VERSION`) | Which T3 Code release to install |
-| Its image, without T3 Code | Its image: `claude-sandbox`'s plus T3 Code |
+| Its image, without T3 Code | Its image: the DLS base image, the pinned sandbox and T3 Code |
 
 The T3 profile stays with the jail because it says what the jail allows, and is
 reviewed with it. The managed policy stays too, but T3 Code stops if the policy
@@ -192,33 +210,56 @@ It also taught us that:
 - A non-root user set by the image shows only after the container has started and
   its setup has run. The check must come earlier.
 
+### The window on native Ubuntu
+
+Ubuntu 24.04 and later stop an ordinary user's programs from setting up a
+network namespace, so `claude-sandbox t3-browser` refuses to open there. The
+prototype calls it, so it has the same fault. WSL 2 did not show this.
+
+Podman is exempt, and we need it anyway. A test on ws03 (Ubuntu, podman 5.7.0,
+2026-12-13) ran as an ordinary user with the restriction on: start through
+`podman unshare`, make the network namespace inside it, then map back to the
+user's own uid, because Chrome will not run as root. The host's loopback was out
+of reach, and headless Chrome ran with its own sandbox on.
+
+So the window should always start through podman, with the same confinement check
+as now. The code on this branch does. The user has run the prototype this way on
+ws03, on `claude-sandbox` itself, with Claude, Codex and Pi, and it worked well.
+
+### RHEL 8
+
+On 2026-12-13 `claude-sandbox t3` 5.4.0-beta.4 ran on a RHEL 8 host, server and
+window, but the window took no typing; pasting with the mouse worked. Turning the
+desktop's input method off for the browser fixed it, and this branch now does so.
+The prototype, and the window through `podman unshare`, are untried there.
+
+### A launch that hung, unexplained
+
+On ws03, on 2026-12-13, the first launch stopped after "Container started". The
+devcontainer CLI was still waiting for podman's start event, which podman had
+logged. The CLI has no timeout there. It did not happen again in ten runs of the
+CLI on a smaller project, so the cause is unknown. If it returns, launch with
+`--recreate --trace`, which shows whether the CLI received the event. A real
+launcher should not wait for ever.
+
 ## Not yet proven
 
 1. **Features**, and devcontainers that set their own entrypoint or user.
 2. **Rebuilding** after a change, with threads kept.
 3. **Our own image**, and `--image`.
-4. **RHEL 8 hosts at DLS.** Everything so far ran on Ubuntu in WSL 2.
+4. **The prototype on RHEL 8 hosts at DLS** (see above).
 5. **A real piece of work** by an agent through the window, in a project other
    than `claude-sandbox`.
 
 ## Plan
 
-1. **Prove the risky parts** with the prototype: features, rebuilding, and RHEL 8
-   hosts. RHEL 8 matters most: stop and rethink if it cannot work there.
-2. **First release:** devcontainers only. Approval, container checks, port
-   choice, and the window, moved from `claude-sandbox`. Tested on the three
-   projects above, with the battery run in each.
-3. **Our own image**, and `--image`.
-4. **Remove T3's launcher, window and image layer from `claude-sandbox`**, once
-   `t3-sandbox` covers what they do. Until then `claude-sandbox t3` stays in the
-   beta releases only.
+See [PLAN.md](PLAN.md).
 
 ## Questions to settle
 
-1. Do we share the jail (decision 6)? Most of this design follows from it.
-2. Is root-only acceptable for the first release? It suits DLS's template, but
+1. Is root-only acceptable for the first release? It suits DLS's template, but
    Microsoft's images use an ordinary user by default.
-3. Should threads be shared between the devcontainer and our image? The project
+2. Should threads be shared between the devcontainer and our image? The project
    is at a different path in each, so this design keeps them apart.
-4. Which organisation owns it? `t3-sandbox` was free on PyPI on 2026-12-13. "T3"
+3. Which organisation owns it? `t3-sandbox` was free on PyPI on 2026-12-13. "T3"
    is another project's name, so check that its authors do not mind.
