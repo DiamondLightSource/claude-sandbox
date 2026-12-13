@@ -30,7 +30,10 @@
         "--net=host",
         // Make sure SELinux does not disable host filesystems like tmp.
         "--security-opt=label=disable",
-        "--device=/dev/net/tun"
+        "--device=/dev/net/tun",
+        // T3 Code's jail needs a /proc of its own, which the kernel refuses
+        // under podman's masks. The jail applies the same masks itself.
+        "--security-opt=unmask=/proc/*"
     ],
     "mounts": [
         // Single shared-config bind. install.sh's link_terminal_config
@@ -40,6 +43,14 @@
             "source": "${localEnv:HOME}/.config/terminal-config",
             "target": "/user-terminal-config",
             "type": "bind"
+        },
+        // T3 Code's threads, settings and worktrees, kept across rebuilds.
+        // This devcontainer's own volume: never the host's ~/.t3, nor the
+        // shared config or cache, which other projects' agents can read.
+        {
+            "source": "claude-sandbox-devcontainer-t3-${devcontainerId}",
+            "target": "/root/.t3",
+            "type": "volume"
         }
     ],
     // Mount the parent as /workspaces so peer clones are reachable.
