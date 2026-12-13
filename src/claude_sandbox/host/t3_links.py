@@ -39,12 +39,20 @@ Reply = Callable[[Message], None]
 # undisturbed, for a second: one that appears under a moving mouse, or that the
 # page covered until now, must not catch a click meant for something else.
 # Nothing has the focus, so a key pressed in passing does nothing either.
+# In a window too short for it all, the address gives way first, and scrolls.
+# The buttons come last and are not pinned: whoever gets to them has passed the
+# address and the warning.
 PAGE = """<!doctype html><meta charset="utf-8"><title>Open a link?</title>
 <style>
-body { font: 15px system-ui, sans-serif; margin: 24px; color-scheme: light dark }
-#url { font-family: monospace; overflow-wrap: anywhere; max-height: 9em;
-  overflow-y: auto; border: 1px solid #888; padding: 8px }
+:root { color-scheme: light dark }
+body { font: 15px system-ui, sans-serif; margin: 0; padding: 20px 24px 0;
+  box-sizing: border-box; height: 100vh; display: flex; flex-direction: column }
+h3, p { flex: none; margin: 0 0 12px; overflow-wrap: anywhere }
+#url { flex: 0 1 auto; min-height: 3em; max-height: 9em; overflow-y: auto;
+  font-family: monospace; border: 1px solid #888; padding: 8px }
 #warning { color: #c33; font-weight: bold }
+#warning:empty { display: none }
+#buttons { flex: none; padding: 4px 0 12px }
 button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0 }
 button:disabled { pointer-events: none } /* so that the page sees the press */
 </style>
@@ -54,7 +62,8 @@ button:disabled { pointer-events: none } /* so that the page sees the press */
 <p id="warning">%(warning)s</p>
 <p>The agent may have chosen this address. Your normal browser can reach your
 internal network, and has your logins.</p>
-<button id="open" disabled>%(button)s</button><button id="no">Cancel</button>
+<div id="buttons"><button id="open" disabled>%(button)s</button><button
+ id="no">Cancel</button></div>
 <script>
 var answer = new Promise(function (done) {
   var open = document.getElementById("open"), since = 0;
@@ -313,7 +322,7 @@ class Links:
             url=question(url),
             newWindow=True,
             width=620,
-            height=460,
+            height=560,  # Chromium's own bars take up to 130 of it
         )
 
     def _listen(self) -> None:

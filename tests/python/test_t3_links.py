@@ -1,8 +1,10 @@
 """Links out of T3 Code's window: what is asked, and what opens."""
 
 import base64
+import html
 import json
 import os
+import subprocess
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +13,7 @@ from typing import Any
 import pytest
 
 from claude_sandbox.host import t3_links
+from claude_sandbox.host.t3_browser import find_browser
 from claude_sandbox.host.t3_links import Links, Message
 
 PORT = 3773
@@ -323,6 +326,46 @@ def test_the_button_names_the_site() -> None:
     assert "disabled>Open internal address 10.0.0.1</button>" in page("http://10.0.0.1")
     long = page(f"https://docs.python.org.{'a' * 60}.example.com/")
     assert "\N{HORIZONTAL ELLIPSIS}aaa" in long and "a.example.com</button>" in long
+
+
+@pytest.mark.parametrize(
+    ("host", "height"), [("claude.com", 331), ("a" * 60 + ".local", 430)]
+)
+def test_the_buttons_are_in_sight(tmp_path: Path, host: str, height: int) -> None:
+    """With a long address, which gives way: 430 is the window as it opens, less
+    Chromium's bars, and 331 is what an earlier one left."""
+    browser = find_browser(os.environ)
+    if browser is None:
+        pytest.skip("no Chromium-based browser")
+    page = base64.b64decode(
+        t3_links.question(f"https://{host}/?{'a' * 600}").split(",")[1]
+    ).decode()
+    outer = tmp_path / "outer.html"
+    outer.write_text(
+        f"""<iframe style="border: 0; width: 588px; height: {height}px"
+        srcdoc="{html.escape(page)}"></iframe><p id="result"></p><script>
+        onload = function () {{
+          var frame = document.querySelector("iframe");
+          result.textContent = ["open", "no"].map(function (id) {{
+            var button = frame.contentDocument.getElementById(id);
+            var box = button.getBoundingClientRect();
+            return id + ":" + (box.top >= 0 && box.bottom <= frame.clientHeight);
+          }}).join(" ");
+        }};</script>"""
+    )
+    shown = subprocess.run(
+        [
+            browser,
+            *("--headless", "--no-sandbox", "--disable-gpu", "--dump-dom"),
+            f"--user-data-dir={tmp_path / 'profile'}",
+            outer.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout
+    assert '<p id="result">open:true no:true</p>' in shown
 
 
 def test_opener() -> None:
