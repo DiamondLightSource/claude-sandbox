@@ -10,7 +10,9 @@ Chromium's ``--remote-debugging-pipe`` gives the launcher two file descriptors
 to control the browser with. There is no port, and the page cannot reach them.
 :class:`Links` stops each page's request for another site's document, and asks
 in a window that it makes itself: the page that held the link has no handle on
-it, so it can neither press its button nor change its text.
+it, so it can neither press its button nor change its text. A page may still
+find a way to put something on top of it, as it can with a picture-in-picture
+window, so the button itself names the site: whoever can press it can read it.
 
 Standard library only.
 """
@@ -43,7 +45,7 @@ body { font: 15px system-ui, sans-serif; margin: 24px; color-scheme: light dark 
 #url { font-family: monospace; overflow-wrap: anywhere; max-height: 9em;
   overflow-y: auto; border: 1px solid #888; padding: 8px }
 #warning { color: #c33; font-weight: bold }
-button { font: inherit; padding: 6px 14px; margin-right: 8px }
+button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0 }
 </style>
 <h3>Open this in your normal browser?</h3>
 <p>A page in T3 Code's window asks to open <b>%(host)s</b>:</p>
@@ -51,7 +53,7 @@ button { font: inherit; padding: 6px 14px; margin-right: 8px }
 <p id="warning">%(warning)s</p>
 <p>The agent may have chosen this address. Your normal browser can reach your
 internal network, and has your logins.</p>
-<button id="open" disabled>Open</button><button id="no">Cancel</button>
+<button id="open" disabled>%(button)s</button><button id="no">Cancel</button>
 <script>
 var answer = new Promise(function (done) {
   var open = document.getElementById("open"), since = 0;
@@ -64,6 +66,10 @@ var answer = new Promise(function (done) {
   document.getElementById("no").onclick = function () { done("cancel"); };
 });
 </script>"""
+
+# Run in each page before its own scripts: no windows that stay on top.
+NO_OVERLAYS = """delete window.documentPictureInPicture;
+delete HTMLVideoElement.prototype.requestPictureInPicture;"""
 
 
 def private(host: str) -> bool:
@@ -92,7 +98,10 @@ def question(url: str) -> str:
     """The ``data:`` address of the window that asks about ``url``."""
     host = urlsplit(url).hostname or ""
     warning = "This looks like an address on your internal network." * private(host)
+    # The end of a long name says whose it is.
+    short = host if len(host) <= 40 else "\N{HORIZONTAL ELLIPSIS}" + host[-39:]
     page = PAGE % {
+        "button": html.escape(f"Open {'internal address ' * private(host)}{short}"),
         "host": html.escape(host),
         "url": html.escape(url),
         "warning": html.escape(warning),
@@ -150,6 +159,8 @@ class Links:
         self._gone = ""  # the target that closed last
         self._ready: set[str] = set()  # targets whose page has loaded
         self._empty: dict[str, float] = {}  # windows a page opened: when to look
+        self._refused = 0  # questions since the last one answered with Open
+        self._quiet = 0.0  # no question until then
 
     def call(
         self, method: str, session: str = "", then: Reply | None = None, **params: Any
@@ -184,6 +195,8 @@ class Links:
                 self._detached(params["sessionId"])
             case "Fetch.requestPaused":
                 self._requested(session, params)
+            case "Page.frameNavigated":
+                self._navigated(session, params["frame"])
             case "Page.loadEventFired":
                 self._ready.add(self._targets.get(session, ""))
                 self._listen()
@@ -195,6 +208,18 @@ class Links:
         pages = {"urlPattern": "*", "resourceType": "Document"}
         self.call("Fetch.enable", session, patterns=[pages])
         self.call("Page.enable", session)
+        self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            session,
+            source=NO_OVERLAYS,
+            runImmediately=True,
+        )
+
+        def tree(result: Message) -> None:
+            root: Message = result.get("frameTree") or {}
+            self._navigated(session, root.get("frame") or {})
+
+        self.call("Page.getFrameTree", session, tree)  # it may be there already
         if target.get("openerId"):
             self._empty[session] = time.monotonic() + 2
         self.call("Runtime.runIfWaitingForDebugger", session)
@@ -205,6 +230,8 @@ class Links:
         self._ready.discard(target)
         if target and target == self._question:
             self._question = self._link = ""
+            if self._refused:
+                self._quiet = time.monotonic() + 3**self._refused
 
     def _requested(self, session: str, params: Message) -> None:
         request = params["requestId"]
@@ -222,15 +249,27 @@ class Links:
         self._close_if_empty(session)  # opened for the link alone
         self._ask(url)
 
+    def _navigated(self, session: str, frame: Message) -> None:
+        """A link opened with Ctrl, Shift or the middle button: Chromium starts
+        on it before it can be stopped, and gets no further than its own error
+        page, as the namespace has no such address."""
+        url = str(frame.get("unreachableUrl") or "")
+        if frame.get("parentId") or not url or url.startswith(f"{self.site}/"):
+            return
+        self._close_if_empty(session)
+        self._ask(url)
+
     def _close(self, session: str) -> None:
         if target := self._targets.get(session):
             self.call("Target.closeTarget", targetId=target)
 
     def _ask(self, url: str) -> None:
-        """One question at a time: a page could otherwise bury the user."""
-        if self._link or not web_address(url):
+        """One question at a time, and after each that is refused a longer wait
+        for the next: a page could otherwise bury the user, or wear them out."""
+        if self._link or time.monotonic() < self._quiet or not web_address(url):
             return
         self._link = url
+        self._refused += 1
 
         def created(result: Message) -> None:
             # Only this number says which window is ours: the page can open
@@ -261,6 +300,7 @@ class Links:
             if target != self._question:  # closed
                 return
             if value_of(result) == "open":
+                self._refused = 0
                 self._show(link)
             self._close(session)
 

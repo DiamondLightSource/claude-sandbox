@@ -100,6 +100,25 @@ def test_the_namespace_holds_one_port_and_the_users_uid(tmp_path: Path) -> None:
 
 
 @needs_namespace
+def test_the_browser_gets_its_control_pipe_on_3_and_4() -> None:
+    script = "import os; os.write(4, os.read(3, 9).upper())"
+    got: list[bytes] = []
+
+    def control(read: int, write: int) -> None:
+        os.write(write, b"hi")
+        got.append(os.read(read, 9))
+
+    with t3.Confined(1) as ns:
+        command = [sys.executable, "-I", "-c", script]
+        assert ns.run(command, control=control) == 0
+    for _ in range(100):
+        if got:
+            break
+        time.sleep(0.05)
+    assert got == [b"HI"]
+
+
+@needs_namespace
 def test_check_notices_a_namespace_that_leaks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -283,17 +302,21 @@ def fake_browser(tmp_path: Path) -> dict[str, str]:
     script = tmp_path / "browser"
     script.write_text(
         f"#!{sys.executable}\n"
-        "import pathlib, socket, sys, time\n"
+        "import os, pathlib, socket, sys, time\n"
+        "assert '--remote-debugging-pipe' in sys.argv\n"
+        "assert os.read(3, 1) == b'{'  # t3_links speaks first\n"
         "port = int(sys.argv[-1].rstrip('/').rpartition(':')[2])\n"
         "s = socket.create_connection(('127.0.0.1', port), 5)\n"
         f"pathlib.Path({str(tmp_path / 'got')!r}).write_bytes(s.recv(16))\n"
         "time.sleep(60)\n"
     )
     script.chmod(0o755)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/xdg-open").symlink_to("/bin/true")
     return {
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
-        "PATH": "/usr/bin:/bin",
+        "PATH": f"{tmp_path}/bin:/usr/bin:/bin",
         "DISPLAY": ":0",
         t3.BROWSER_ENV: str(script),
     }

@@ -19,7 +19,7 @@ The namespace stops network traffic only, so more things are closed:
   user's home. The window's profile refuses downloads;
 - a page may follow a ``mailto:`` link by itself, and Chromium would start the
   desktop's program for it, with what the page wrote. The profile refuses
-  every address but the server's;
+  every address that is neither a web page nor one the page makes for itself;
 - the system's resolver may answer name lookups over a Unix socket, which
   would carry names the page chose out to the network. Chromium is told that
   no name exists.

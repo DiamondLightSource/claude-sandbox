@@ -85,13 +85,22 @@ class Browser:
         self.reply("Runtime.evaluate", result={"value": value})
 
 
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    now = [100.0]
+    monkeypatch.setattr(t3_links.time, "monotonic", lambda: now[0])
+    return now
+
+
 def test_the_servers_pages_open_and_nothing_is_asked() -> None:
     b = Browser().t3()
     (attach,) = b.told("Target.setAutoAttach")
     assert attach["params"]["waitForDebuggerOnStart"] is True
     # Told to stop documents before it runs.
     order = [m["method"] for m in b.sent if m.get("sessionId") == "s-main"]
-    assert order.index("Fetch.enable") < order.index("Runtime.runIfWaitingForDebugger")
+    last = order.index("Runtime.runIfWaitingForDebugger")
+    assert order.index("Fetch.enable") < last
+    assert order.index("Page.addScriptToEvaluateOnNewDocument") < last
     assert b.told("Fetch.continueRequest") and not b.told("Target.createTarget")
 
 
@@ -110,7 +119,54 @@ def test_a_link_opens_outside_only_after_the_question(
     assert b.closed() == ["question"]  # T3 Code's own window stays
     b.event("Target.detachedFromTarget", sessionId="s-question")
     b.request("main", DOCS)
-    assert len(b.told("Target.createTarget")) == 2
+    assert len(b.told("Target.createTarget")) == 1 + len(opens)  # or waits
+
+
+def test_each_refusal_makes_the_next_question_wait_longer(clock: list[float]) -> None:
+    b = Browser().t3()
+
+    def asks(after: float) -> bool:
+        clock[0] += after
+        before = len(b.told("Target.createTarget"))
+        b.request("main", DOCS)
+        return len(b.told("Target.createTarget")) > before
+
+    def end(name: str, value: str) -> None:
+        b.attach(name)
+        b.reply("Target.createTarget", targetId=name)
+        b.event("Page.loadEventFired", f"s-{name}")
+        if value:
+            b.answer(value)
+        b.event("Target.detachedFromTarget", sessionId=f"s-{name}")
+
+    assert asks(0)
+    end("first", "cancel")
+    assert not asks(2) and asks(2)
+    end("second", "")  # closed
+    assert not asks(8) and asks(2)
+    end("third", "open")
+    assert asks(0)
+
+
+@pytest.mark.parametrize("event", [True, False])
+def test_a_link_that_chromium_started_on_by_itself(event: bool) -> None:
+    b = Browser().t3()
+
+    def arrives(name: str, **frame: str) -> None:
+        b.attach(name)
+        if event:
+            b.event("Page.frameNavigated", f"s-{name}", frame=frame)
+        else:
+            b.reply("Page.getFrameTree", frameTree={"frame": frame})
+
+    arrives("fine", id="fine", url=f"http://127.0.0.1:{PORT}/")
+    arrives("down", id="down", unreachableUrl=f"http://127.0.0.1:{PORT}/")
+    arrives("inner", id="x", parentId="inner", unreachableUrl=DOCS)
+    assert not b.told("Target.createTarget")
+    arrives("tab", id="tab", unreachableUrl=DOCS)
+    assert len(b.told("Target.createTarget")) == 1
+    b.empty("tab")
+    assert b.closed() == ["tab"]
 
 
 def test_a_page_cannot_answer_for_the_user() -> None:
@@ -126,7 +182,7 @@ def test_a_page_cannot_answer_for_the_user() -> None:
     assert b.asked() == ["s-question"]
 
 
-def test_one_question_at_a_time() -> None:
+def test_one_question_at_a_time(clock: list[float]) -> None:
     b = Browser().t3()
     b.ask()
     b.request("main", "https://example.com/")
@@ -135,6 +191,7 @@ def test_one_question_at_a_time() -> None:
     b.event("Target.detachedFromTarget", sessionId="s-question")  # closed
     b.answer("open")  # too late
     assert b.shown == []
+    clock[0] += 10
     b.ask("https://example.com/", "second")
     b.answer("open")
     assert b.shown == ["https://example.com/"]
@@ -172,14 +229,12 @@ def test_frames_and_odd_addresses_are_refused_without_a_question() -> None:
     assert len(b.told("Target.createTarget")) == 1
 
 
-def test_empty_windows_are_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    now = [0.0]
-    monkeypatch.setattr(t3_links.time, "monotonic", lambda: now[0])
+def test_empty_windows_are_closed(clock: list[float]) -> None:
     b = Browser().t3()
     b.attach("popup", opener="main")
     b.links.tidy()
     assert not b.told("Runtime.evaluate")
-    now[0] = 3
+    clock[0] += 3
     b.links.tidy()
     b.empty("popup")
     assert b.closed() == ["popup"]
@@ -214,6 +269,14 @@ def test_the_question_shows_the_whole_address_as_text() -> None:
     assert "open <b>10.0.0.1</b>" in text and "internal network.</p>" in text
     assert "https://docs.python.org@10.0.0.1/a?b=1&amp;lt=&lt;b&gt;" in text
     assert "looks like an address on your internal" not in page(DOCS)
+
+
+def test_the_button_names_the_site() -> None:
+    """Whatever covers the rest, what is pressed says where it goes."""
+    assert "disabled>Open docs.python.org</button>" in page(DOCS)
+    assert "disabled>Open internal address 10.0.0.1</button>" in page("http://10.0.0.1")
+    long = page(f"https://docs.python.org.{'a' * 60}.example.com/")
+    assert "\N{HORIZONTAL ELLIPSIS}aaa" in long and "a.example.com</button>" in long
 
 
 def test_opener() -> None:

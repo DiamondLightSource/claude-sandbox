@@ -126,7 +126,8 @@ of its own, so your cookies and passwords, and other projects', are not in it.
   of its own, and opens it in your normal browser only if you agree. The agent
   can write any link, or have the page follow one by itself, so read the address
   first. The warning about internal addresses is only a hint: a public-looking
-  name can lead to an internal one.
+  name can lead to an internal one. Each time you cancel, it waits longer before
+  it asks again.
 - Links that start another program, such as `mailto:`, do nothing.
 - It saves no downloads: a page could otherwise put a file in your home without
   asking. Have the agent write the file in the project instead.
