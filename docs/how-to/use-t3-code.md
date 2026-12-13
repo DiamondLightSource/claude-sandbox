@@ -122,9 +122,13 @@ only the server's port. `claude-sandbox` checks the namespace before each
 launch and opens nothing if the check fails. Each project has a browser profile
 of its own, so your cookies and passwords, and other projects', are not in it.
 
-- Links to other sites do not open in it. Copy them to your normal browser,
-  after looking at where they go. Links that start another program, such as
-  `mailto:`, do nothing.
+- Links to other sites do not open in it. It shows the whole address in a window
+  of its own, and opens it in your normal browser only if you agree. The agent
+  can write any link, or have the page follow one by itself, so read the address
+  first. The warning about internal addresses is only a hint: a public-looking
+  name can lead to an internal one. Each time you cancel, links do
+  nothing for a while: 3 seconds at first, a minute at most.
+- Links that start another program, such as `mailto:`, do nothing.
 - It saves no downloads: a page could otherwise put a file in your home without
   asking. Have the agent write the file in the project instead.
 - Set `CLAUDE_SANDBOX_BROWSER` to choose the browser. Firefox is not supported.
