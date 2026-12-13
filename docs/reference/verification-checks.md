@@ -34,7 +34,7 @@ installed under `/usr/libexec/claude-sandbox/`. Detailed rationale lives in
 | 20 | Representative blocked destinations have no forwardable route; the gateway remains routable |
 | 21 | Codex's writable `packages` binary cache is masked or absent; other profiles pass with a note |
 | 22 | Each entry-point name (`claude`, `codex`, `pi`, `claude-sandbox`, and `t3` where installed) in a writable `PATH` directory ahead of the shadow is a read-only, non-executable mount point; passes with a note when there is none |
-| 23 | Only Unix, IPv4, IPv6 and netlink sockets can be created; other families, `AF_VSOCK` among them, are refused by the seccomp filter ({ref}`adr-socket-filter`) |
+| 23 | Only Unix, IPv4, IPv6 and netlink sockets can be created; other families, `AF_VSOCK` among them, are refused by the seccomp filter ({ref}`adr-socket-filter`), and so is `keyctl` |
 | 24 | TCP and UDP sent to listeners outside the jail, on every IPv4 address of that machine, reach none of them |
 | 25 | A variable in the launching environment cannot be read from any process through `/proc` |
 | 26 | A new user namespace is refused, or cannot change the jail's routes or mounts |
