@@ -20,6 +20,7 @@ from pathlib import Path
 from .config import Config, lines, words
 from .errors import SandboxError
 from .profiles import (
+    JAIL_BWRAP,
     JAIL_PASSWD,
     JAIL_UID,
     LIBEXEC,
@@ -264,7 +265,7 @@ def bwrap_build(
     home = env.get("HOME") or "/root"
 
     argv = [
-        "bwrap",
+        JAIL_BWRAP if profile.as_user else "bwrap",
         "--ro-bind", "/", "/",
         # Fresh /dev (not --dev-bind) hides the host's /dev/pts so a TIOCSTI
         # inside the sandbox can only inject into the script(1)-allocated pty

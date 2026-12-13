@@ -51,6 +51,10 @@ T3_POLICIES = f"{LIBEXEC}/t3-policies"
 # The accounts inside a jail that runs as JAIL_UID: root's name and home on it.
 JAIL_PASSWD = f"{LIBEXEC}/t3-passwd"
 JAIL_UID = 1000
+# The installer's copy of bwrap, to start that jail with. Ubuntu 26.04 has an
+# AppArmor profile for /usr/bin/bwrap, by its path, under which nothing that
+# bwrap starts can make a sandbox of its own (ADR 32).
+JAIL_BWRAP = f"{LIBEXEC}/bwrap"
 
 
 def t3_policy_for(names: Iterable[str]) -> str:

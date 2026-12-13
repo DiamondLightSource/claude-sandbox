@@ -634,9 +634,10 @@ def terminal_command(
 
     Both script and bwrap come from the fixed tool path as absolute paths,
     so neither this process nor the inner shell looks anything up in PATH
-    (ADR 26).
+    (ADR 26). bwrap_build gives the path itself where it wants another bwrap.
     """
-    script, bwrap = _tool(host, "script"), _tool(host, "bwrap")
+    script = _tool(host, "script")
+    bwrap = argv[0] if argv[0].startswith("/") else _tool(host, "bwrap")
     # The filter and the descriptor bwrap reads it from go in together.
     # exec -c gives bwrap an empty environment. --clearenv clears only the
     # agent's: bwrap itself keeps running as the session's PID 1, as the same

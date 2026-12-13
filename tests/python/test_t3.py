@@ -29,6 +29,7 @@ from claude_sandbox.installer.steps import (
     plan_t3_policy,
 )
 from claude_sandbox.profiles import (
+    JAIL_BWRAP,
     JAIL_PASSWD,
     LIBEXEC,
     PROFILES,
@@ -132,11 +133,14 @@ def test_other_agents_join_only_by_name() -> None:
     ordinary = "--unshare-user --uid 1000 --unshare-pid"
     for line in (codex, both):
         assert ordinary in line and f"--ro-bind {JAIL_PASSWD} /etc/passwd" in line
+        assert line.startswith(f"{JAIL_BWRAP} --ro-bind / / ")
     for line in (build(), build("pi")):
         assert "--uid" not in line and "/etc/passwd" not in line
         assert "--unshare-user-try --unshare-pid" in line
+        assert line.startswith("bwrap --ro-bind / / ")
     probe.root = False  # keeps their own uid
     assert "--uid" not in build("codex") and "/etc/passwd" not in build("codex")
+    assert build("codex").startswith(f"{JAIL_BWRAP} ")
     probe.ours = False  # an administrator's
     assert T3_POLICY not in build("codex")
     with pytest.raises(SandboxError, match="t3-agent = cursor"):
@@ -383,6 +387,30 @@ def test_the_policy_closes_remote_access(tmp_path: Path) -> None:
         "allowedDrivers": ["claudeAgent"],
         "instances": {"claudeAgent": claude},
     }
+
+
+def test_the_launch_uses_the_bwrap_it_is_given() -> None:
+    host = shadow.Host(find_tool=lambda name: f"/usr/bin/{name}")
+    for given, run in (("bwrap", "/usr/bin/bwrap"), (JAIL_BWRAP, JAIL_BWRAP)):
+        command, _ = shadow.terminal_command([given, "--x"], {}, host)
+        assert command[0] == "/usr/bin/script"
+        assert f"exec -c {run} --seccomp " in " ".join(command)
+
+
+def test_the_jail_for_codex_has_a_bwrap_of_its_own(tmp_path: Path) -> None:
+    where, options = layout(tmp_path), Options("1.0", with_t3=True)
+    ours = where.system(JAIL_BWRAP)
+
+    def copies() -> list[Write]:
+        plan = plan_t3_policy(where, options)
+        return [a for a in plan if isinstance(a, Write) and a.path == ours]
+
+    assert copies() == []
+    theirs = where.system("/usr/bin/bwrap")
+    theirs.parent.mkdir(parents=True, exist_ok=True)
+    theirs.write_bytes(b"\x7fELF")
+    (copy,) = copies()
+    assert (copy.data, copy.mode) == (b"\x7fELF", 0o755)
 
 
 def test_each_set_of_agents_has_its_policy(tmp_path: Path) -> None:

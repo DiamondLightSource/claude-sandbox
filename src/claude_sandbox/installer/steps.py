@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import cast
 
 from ..profiles import (
+    JAIL_BWRAP,
     JAIL_PASSWD,
     JAIL_UID,
     LIBEXEC,
@@ -484,7 +485,7 @@ def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
     only through the shadow. Beside it, root-owned, the copies that also allow
     the agents the conf names (``t3-agent``), which the jail binds over it. An
     administrator's own policy is left alone, with a warning, since it may be
-    stricter. Also the accounts for the jail that Codex joins."""
+    stricter. Also the accounts and the bwrap for the jail that Codex joins."""
     if not wants_t3(layout, options):
         return []
     body = _source(layout, f"{_SCRIPTS}/t3-policy.json")
@@ -497,6 +498,9 @@ def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
     actions += _place(
         layout.system(JAIL_PASSWD), accounts.encode(), 0o644, layout.owner
     )
+    # Bytes and mode only: a copy of a setuid bwrap is not setuid.
+    if bwrap := _read(layout.system("/usr/bin/bwrap")):
+        actions += _place(layout.system(JAIL_BWRAP), bwrap, 0o755, layout.owner)
     agents = PROFILES["t3"].optional
     for count in range(len(agents) + 1):
         for names in combinations(agents, count):

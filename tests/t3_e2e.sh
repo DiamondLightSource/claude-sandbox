@@ -40,7 +40,6 @@ battery=/usr/libexec/claude-sandbox/verify-sandbox-battery.sh
 cp -p "$battery" /tmp/battery
 cat > "$battery" <<'PROBE'
 echo "ran as $(id -u) $(id -un)"
-unshare -U true || { echo "the host refuses"; exit; }
 /usr/libexec/claude-sandbox/codex-dist/bin/codex sandbox \
     -c 'sandbox_mode="workspace-write"' -- bash -c '
     touch inner && echo "wrote the project"
@@ -52,15 +51,10 @@ said="$(timeout 60 claude-sandbox verify --agent t3 < /dev/null | tr -d '\r')" |
 cp -p /tmp/battery "$battery"
 expect() { grep -qx "$1" <<<"$said" || fail "Codex's sandbox: no '$1' in: $said"; }
 expect "ran as 1000 root"
-if grep -qx "the host refuses" <<<"$said"; then
-    # Ubuntu 26.04 gives bwrap an AppArmor profile that allows none inside it.
-    pass "Codex's own sandbox: not tried, the host allows none inside the jail"
-else
-    for line in "wrote the project" "kept out of Codex" "kept out of Claude" "no network"; do
-        expect "$line"
-    done
-    pass "Codex's own sandbox runs in T3 Code's jail"
-fi
+for line in "wrote the project" "kept out of Codex" "kept out of Claude" "no network"; do
+    expect "$line"
+done
+pass "Codex's own sandbox runs in T3 Code's jail"
 
 log="$(mktemp)"
 # Its own session, so that stopping it stops all of it. The server exits when
