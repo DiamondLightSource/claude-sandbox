@@ -179,7 +179,9 @@ and macOS.
 
 ## Next step
 
-The prototype works on ws03, window included, with no root. Still to do in phase 0:
-the prototype on a RHEL 8 host, then WSL 2 again with the new window, a rebuild
-that keeps its threads, a devcontainer with features, and real work in another
-project.
+Phase 0 is done. The prototype works on ws03 (Ubuntu) and on a RHEL 8 host at DLS,
+window included, with no root, for `claude-sandbox` and for `ibek`, whose
+devcontainer does not have the sandbox: the launcher installed it. Threads survive
+a rebuild. On hold: WSL 2 with the new window, and a devcontainer with features.
+
+Next are phases 1 and 2, which need the name and the owner settled.

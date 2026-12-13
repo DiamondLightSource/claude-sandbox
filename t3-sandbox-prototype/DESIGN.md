@@ -81,6 +81,10 @@ the same container.
 
 Packages installed by hand last until the container is rebuilt.
 
+T3 Code always has Codex and Pi as well as Claude, where `claude-sandbox` has them
+off unless asked. The cost is that the three share one jail, so each can read and
+change the others' logins and settings.
+
 ## How a launch works
 
 1. **Read** the project's `devcontainer.json` with the devcontainer CLI, which
@@ -231,7 +235,8 @@ ws03, on `claude-sandbox` itself, with Claude, Codex and Pi, and it worked well.
 On 2026-12-13 `claude-sandbox t3` 5.4.0-beta.4 ran on a RHEL 8 host, server and
 window, but the window took no typing; pasting with the mouse worked. Turning the
 desktop's input method off for the browser fixed it, and this branch now does so.
-The prototype, and the window through `podman unshare`, are untried there.
+The user then ran the prototype there on `claude-sandbox` itself, with the window
+through `podman unshare`, and all of it worked.
 
 ### A launch that hung, unexplained
 
@@ -245,11 +250,8 @@ launcher should not wait for ever.
 ## Not yet proven
 
 1. **Features**, and devcontainers that set their own entrypoint or user.
-2. **Rebuilding** after a change, with threads kept.
+2. **The new window on WSL 2.** The first prototype ran there.
 3. **Our own image**, and `--image`.
-4. **The prototype on RHEL 8 hosts at DLS** (see above).
-5. **A real piece of work** by an agent through the window, in a project other
-   than `claude-sandbox`.
 
 ## Plan
 

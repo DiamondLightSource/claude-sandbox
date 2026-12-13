@@ -63,8 +63,10 @@ start() {
     (umask 077; : > "$log")  # it holds the pairing code
     # The server may stop when its input closes: hold that open for as long as
     # the shell that launch.py opened lives. When the server ends, so does the rest.
+    # T3 Code has Claude only, unless told. Its agents share a jail, and can read
+    # each other's logins.
     # shellcheck disable=SC2016
-    setsid bash -c '"$2" --port "$3" < <(tail -f /dev/null --pid="$1"); kill -- -$$' \
+    CLAUDE_SANDBOX_T3_AGENTS="codex pi" setsid bash -c '"$2" --port "$3" < <(tail -f /dev/null --pid="$1"); kill -- -$$' \
         t3-sandbox-server "$shell" "$real" "$port" < /dev/null > "$log" 2>&1 &
     echo "$! $id $port" > "$run/server"
     echo "Starting T3 Code. Its log: $log"
