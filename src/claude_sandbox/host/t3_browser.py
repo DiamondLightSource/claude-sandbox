@@ -38,8 +38,9 @@ file with ``--wait`` beside the server, and ends it with the server.
 Links to other sites do not open in this window. ``t3_links.py`` opens those
 that the user clicks in their normal browser.
 
-Linux only, and no root needed. On Windows, run it inside WSL. Standard
-library only.
+Linux only, and no root needed: the namespace is made inside rootless podman's
+user namespace, since Ubuntu 24.04 and later refuse one to most other programs.
+On Windows, run it inside WSL. Standard library only.
 """
 
 import argparse
@@ -141,34 +142,50 @@ def to_socket(path: str) -> Connect:
 
 # --- inside the namespace ----------------------------------------------------
 
+# On RHEL 8 the window took no typing until it was started with these. The likely
+# cause is the desktop's input method: an abstract Unix socket, if it listens on
+# one, belongs to the host's network namespace. So the browser handles keys
+# itself. The cost is that an input method, for Chinese say, does not work in it.
+OWN_KEYS = {"GTK_IM_MODULE": "gtk-im-context-simple", "XMODIFIERS": "@im=none"}
 
-def enter_namespace() -> None:
+
+def enter_namespace(uid: int, gid: int) -> None:
     """Move this process, which must have one thread, to a network namespace
-    with loopback only. The user namespace, which is what lets an ordinary
-    user do it, maps the user to itself and nobody else."""
-    uid, gid = os.getuid(), os.getgid()
-    libc = ctypes.CDLL(None, use_errno=True)
-    if libc.unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0:
-        error = ctypes.get_errno()
-        raise OSError(error, os.strerror(error))
-    Path("/proc/self/setgroups").write_text("deny")
-    Path("/proc/self/uid_map").write_text(f"{uid} {uid} 1")
-    Path("/proc/self/gid_map").write_text(f"{gid} {gid} 1")
+    with loopback only. It starts as root in podman's user namespace, which is
+    what allows that, and leaves as ``uid`` and ``gid``, the user's own, in one
+    that maps nobody else and has no rights over the network."""
     from fcntl import ioctl
+
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def unshare(flag: int) -> None:
+        if libc.unshare(flag) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+
+    unshare(CLONE_NEWNET)
 
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         request = struct.pack("16sh22x", b"lo", 0)
         flags = struct.unpack("16sh22x", ioctl(s, SIOCGIFFLAGS, request))[1]
         ioctl(s, SIOCSIFFLAGS, struct.pack("16sh22x", b"lo", flags | IFF_UP))
+    unshare(CLONE_NEWUSER)
+    Path("/proc/self/setgroups").write_text("deny")
+    Path("/proc/self/uid_map").write_text(f"{uid} 0 1")
+    Path("/proc/self/gid_map").write_text(f"{gid} 0 1")
 
 
-def inner(path: str, port: int, command: Sequence[str]) -> int:
+def inner(
+    path: str, port: int, uid: int, gid: int, piped: bool, command: Sequence[str]
+) -> int:
     """Enter the namespace, start the relay, and run ``command`` there."""
-    # Chromium has its control pipe, if it has one, on descriptors 3 and 4.
-    pipe = [int(fd) for fd in os.environ.pop(PIPE_ENV, "").split()]
-    move(pipe, 3)
+    if piped:
+        # Chromium has its control pipe on descriptors 3 and 4. It comes as
+        # stdin and stdout, which podman is sure to pass on.
+        move((0, 1), 3)
+        os.dup2(2, 1)
     try:
-        enter_namespace()
+        enter_namespace(uid, gid)
     except OSError as e:
         print(f"claude-sandbox: no network namespace: {e.strerror}", file=sys.stderr)
         return NO_NAMESPACE
@@ -176,8 +193,9 @@ def inner(path: str, port: int, command: Sequence[str]) -> int:
     threading.Thread(
         target=relay, args=(listener, to_socket(path)), daemon=True
     ).start()
-    keep = range(3, 3 + len(pipe))
-    return subprocess.call(command, stdin=subprocess.DEVNULL, pass_fds=keep)
+    keep = (3, 4) if piped else ()
+    env = {**os.environ, **OWN_KEYS}
+    return subprocess.call(command, stdin=subprocess.DEVNULL, pass_fds=keep, env=env)
 
 
 def move(fds: Sequence[int], to: int) -> None:
@@ -189,8 +207,9 @@ def move(fds: Sequence[int], to: int) -> None:
         os.close(fd)
 
 
-PIPE_ENV = "T3_BROWSER_PIPE"
+PODMAN = "podman"
 NO_NAMESPACE = 96
+PODMAN_FAILED = range(125, 128)  # podman's own statuses, not the command's
 ESCAPED = 97
 
 # Run inside the namespace by check(): argv is the relayed port, then HOST:PORT
@@ -259,7 +278,8 @@ class Confined:
         # A fresh interpreter: unshare(CLONE_NEWUSER) needs a single thread.
         # -I, and this file by path, so nothing in the current directory (the
         # project, which the agent can write) is imported.
-        argv = [sys.executable, "-I", str(Path(__file__).resolve()), INNER]
+        argv = [PODMAN, "unshare", sys.executable, "-I", str(Path(__file__).resolve())]
+        argv += [INNER, self.path, str(self.port), str(os.getuid()), str(os.getgid())]
         output = subprocess.DEVNULL if quiet else None
         ours: list[int] = []
         theirs: list[int] = []
@@ -267,12 +287,11 @@ class Confined:
             (a, write), (read, b) = os.pipe(), os.pipe()
             ours, theirs = [read, write], [a, b]
         child = subprocess.Popen(
-            [*argv, self.path, str(self.port), *command],
-            stdout=output,
+            [*argv, "piped" if control else "", *command],
+            stdin=theirs[0] if control else subprocess.DEVNULL,
+            stdout=theirs[1] if control else output,
             stderr=output,
             start_new_session=True,  # so that one signal ends all of it
-            pass_fds=theirs,
-            env={**os.environ, PIPE_ENV: " ".join(map(str, theirs))},
         )
         for fd in theirs:
             os.close(fd)
@@ -318,6 +337,8 @@ def lan_address() -> str:
 def check() -> None:
     """Raise unless the namespace reaches the relayed port and nothing else:
     neither another loopback port nor this machine's own network address."""
+    if shutil.which(PODMAN) is None:
+        raise BrowserError("the window needs podman, which keeps it off the network.")
     with (
         socket.create_server(("127.0.0.1", 0)) as allowed,
         socket.create_server(("", 0)) as tcp,
@@ -342,12 +363,11 @@ def check() -> None:
             code = ESCAPED
         except OSError:  # nothing arrived
             pass
-    if code == NO_NAMESPACE:
+    if code == NO_NAMESPACE or code in PODMAN_FAILED:
         raise BrowserError(
-            "this system does not let an ordinary user create a network"
-            " namespace.\n  Ubuntu 24.04 refuses it by default, though podman works"
-            " there. See\n  kernel.apparmor_restrict_unprivileged_userns, and"
-            ' "Use T3 Code" in the documentation.'
+            "podman could not give the window a network namespace.\n  It must be"
+            " podman on this machine, run as an ordinary user. To see why, try:"
+            "\n  podman unshare true"
         )
     if code == ESCAPED:
         raise BrowserError("the network namespace did not hold the test traffic.")
@@ -708,7 +728,8 @@ INNER = "_inner"
 def main(argv: Sequence[str]) -> int:
     if argv[:1] == [INNER]:
         signal.signal(signal.SIGINT, signal.SIG_DFL)
-        return inner(argv[1], int(argv[2]), argv[3:])
+        path, port, uid, gid, piped, *command = argv[1:]
+        return inner(path, int(port), int(uid), int(gid), bool(piped), command)
     # Run by path: have the package this file is part of, not another copy.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     parser = argparse.ArgumentParser(prog="claude-sandbox t3-browser")

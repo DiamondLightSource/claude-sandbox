@@ -158,11 +158,10 @@ of its own, so your cookies and passwords, and other projects', are not in it.
 - It opens only on the server that this project's container runs, so run
   `t3-browser` from the same folder. For a server in your own devcontainer, add
   `--any-server`, after checking that the port is that server's.
-- It needs unprivileged user namespaces. Ubuntu 24.04 refuses them to most
-  programs by default, though podman works there. An administrator can allow them
-  with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, which lifts that
-  protection for every program on the machine. Without it, the server runs
-  alone.
+- It needs rootless podman on the host, which keeps the window off the network
+  without root. With Docker only, the server runs alone.
+- Input methods, such as those for Chinese or Japanese, do not work in the window:
+  the namespace can cut it off from them.
 - The display must be local. An X11 display forwarded over SSH is a network
   connection, which the namespace does not have.
 

@@ -21,11 +21,11 @@ from claude_sandbox.host import t3_links
 
 
 def namespaces() -> bool:
-    """Whether this host lets an ordinary user make a network namespace."""
+    """Whether podman can make a network namespace for this user."""
     try:
         t3.check()
     except t3.BrowserError as e:
-        refused = "does not let an ordinary user" in str(e)
+        refused = "podman" in str(e)
         # Set in CI, where skipping these tests would go unnoticed.
         if refused and os.environ.get("JAIL_NETNS_REQUIRE") != "1":
             return False
@@ -35,7 +35,7 @@ def namespaces() -> bool:
 
 needs_namespace = pytest.mark.skipif(
     not sys.platform.startswith("linux") or not namespaces(),
-    reason="needs unprivileged network namespaces",
+    reason="needs rootless podman",
 )
 
 
@@ -112,7 +112,7 @@ def test_the_browser_gets_its_control_pipe_on_3_and_4() -> None:
         os.write(write, b"hi")
         got.append(os.read(read, 9))
 
-    with t3.Confined(1) as ns:
+    with t3.Confined(free_port()) as ns:
         command = [sys.executable, "-I", "-c", script]
         assert ns.run(command, control=control) == 0
     for _ in range(100):
@@ -133,6 +133,12 @@ def test_check_notices_a_namespace_that_leaks(
 
     monkeypatch.setattr(t3.Confined, "run", no_namespace)
     with pytest.raises(t3.BrowserError, match="did not hold"):
+        t3.check()
+
+
+def test_the_window_needs_podman(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(t3, "PODMAN", "no-such-podman")
+    with pytest.raises(t3.BrowserError, match="needs podman"):
         t3.check()
 
 
