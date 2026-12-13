@@ -145,9 +145,11 @@ nothing installed but uv, podman and Chrome.
 ### 3. The image
 
 - Build and publish it, for amd64 and arm64, with the checks run in CI.
-- Use it when there is no devcontainer, and for `--image`.
+- Use it when there is no devcontainer, when the user says no to the project's, and
+  for `--image`. Until this phase, no stops the launch, as in the prototype.
 
-*Done when* an empty folder and a project whose devcontainer is refused both work.
+*Done when* an empty folder, a project whose devcontainer the user declines, and one
+whose devcontainer the launcher refuses all work.
 
 ### 4. First release, as a beta
 
@@ -172,8 +174,8 @@ and macOS.
 | | Question | My advice | Needed by |
 |---|---|---|---|
 | 1 | Share the jail as a pinned release, or copy it? | **Decided: share it** | |
-| 2 | Which GitHub organisation, and is the name `t3-sandbox` all right? "T3" is another project's name | DiamondLightSource; ask T3 Code's authors | Phase 2 |
-| 3 | The shell serves every agent, not only T3 Code: is `t3-sandbox` still the right name? | Choose a more general one | Phase 2 |
+| 2 | Which GitHub organisation, and which name? | **Decided: a separate repository, `DiamondLightSource/t3-sandbox`.** Ask T3 Code's authors before a stable release, and say that it is unofficial | |
+| 3 | Is `t3-sandbox` still the right name, now that it serves every agent? | **Decided: yes** | |
 | 4 | Share the Claude login with `claude-sandbox`? | Yes, with an option for a separate folder | Phase 2 |
 | 5 | Refuse devcontainers that do not run as root? | Yes at first; `--image` still works for them | Phase 2 |
 
@@ -184,4 +186,8 @@ window included, with no root, for `claude-sandbox` and for `ibek`, whose
 devcontainer does not have the sandbox: the launcher installed it. Threads survive
 a rebuild. On hold: WSL 2 with the new window, and a devcontainer with features.
 
-Next are phases 1 and 2, which need the name and the owner settled.
+**Phase 2 comes next, before phase 1.** The prototype runs on the published
+`claude-sandbox` 5.4.0b4 with no change to the jail, so the package can pin that.
+Trimming `feat/t3` can wait until the new repository has the window code. Pin
+T3 Code's version too: the prototype installs the latest, and a newer one could
+refuse the beta's managed policy.

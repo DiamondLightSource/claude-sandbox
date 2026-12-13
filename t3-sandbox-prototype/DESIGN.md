@@ -58,8 +58,14 @@ uvx t3-sandbox --recreate   # rebuild the container, keep the threads
 | a devcontainer | that devcontainer | our image |
 | no devcontainer | our image | our image |
 
-The launcher always says which one it chose. If a devcontainer is refused, it
-says why and suggests `--image`; it does not switch by itself.
+The launcher always says which one it chose.
+
+**Answering no uses our image.** When the launcher asks about a new or changed
+devcontainer and the user declines, it starts our image instead of stopping.
+Nothing from the declined devcontainer is used: no host command, mount or option.
+It remembers the answer until that devcontainer changes, and says how to choose
+again. If it must refuse a devcontainer itself, it says why and offers our image in
+the same way. With no terminal to ask on, it stops.
 
 The host needs uv, rootless podman, and Chrome, Chromium or Edge for the window.
 
@@ -90,7 +96,7 @@ change the others' logins and settings.
 1. **Read** the project's `devcontainer.json` with the devcontainer CLI, which
    handles comments and fills in local variables.
 2. **Refuse** what cannot be supported or would defeat the sandbox.
-3. **Ask** the user, if the devcontainer is new or has changed.
+3. **Ask** the user, if the devcontainer is new or has changed. No means our image.
 4. **Add** the sandbox's needs, and write the result to a private folder outside
    the project.
 5. **Start** the container from that file, under our own label.
