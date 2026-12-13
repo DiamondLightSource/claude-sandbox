@@ -68,7 +68,7 @@ t3-sandbox/
     config.py         read devcontainer.json, refuse, add our needs
     approval.py       show what would touch the host, ask, remember
     container.py      start, check and rebuild; install the pinned sandbox
-    t3                `t3` in the container: start, stop, reopen the window
+    t3-background     `t3` in the container's shells: start, stop, reopen the window
     window.py         the confined browser     (from t3_browser.py)
     links.py          links to other sites     (from t3_links.py)
     versions.py       every pin, in one place

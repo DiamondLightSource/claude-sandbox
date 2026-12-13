@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# `t3` in the devcontainer, ahead of claude-sandbox's own, for any shell there.
-# launch.py puts it in /usr/local/sbin. It runs outside the jail.
+# What `t3` does in the devcontainer's shells. launch.py installs it, and a shell
+# function named t3 that calls it. Not as a t3 ahead on PATH: claude-sandbox rightly
+# refuses to launch then. It runs outside the jail.
 #
 #   t3          start T3 Code, jailed, in the background; or, if it is running,
 #               open its window again
@@ -54,7 +55,8 @@ start() {
         [ -n "$id" ] || { echo "Start t3-sandbox on the host first." >&2; return 1; }
     fi
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-        echo "Port $port is in use by something else." >&2
+        echo "Port $port is in use by something else. Leave this shell, and launch" \
+            "again with another --port." >&2
         return 1
     fi
     log="$run/t3.log"

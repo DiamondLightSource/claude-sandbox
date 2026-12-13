@@ -7,7 +7,7 @@ read, the sandbox's needs are added, and the result goes to the CLI as an
 override from a private folder.
 
 The shell is in the container, not in the jail. claude, codex, pi and t3 run jailed
-from it. t3 (the file beside this one) runs in the background, and its window
+from it. t3 (see t3-background) runs in the background, and its window
 opens here.
 
     launch.py [--port N] [--yes] [--recreate] [--no-start] [--no-browser] [PROJECT]
@@ -43,8 +43,17 @@ LOGINS = "/user-terminal-config"
 T3_RUN = "/usr/libexec/claude-sandbox/t3-run"
 # This checkout's, not the released one: it needs no root on Ubuntu.
 WINDOW = Path(__file__).resolve().parents[1] / "src/claude_sandbox/host/t3_browser.py"
-T3 = Path(__file__).resolve().with_name("t3")
-T3_IN_CONTAINER = "/usr/local/sbin/t3"
+T3 = Path(__file__).resolve().with_name("t3-background")
+T3_IN_CONTAINER = "/usr/local/bin/t3-background"
+# Gives bash and zsh their t3. The first line removes what an earlier version of
+# this prototype left, which stops every agent from starting.
+T3_SETUP = f"""
+! grep -qs t3-sandbox /usr/local/sbin/t3 || rm /usr/local/sbin/t3
+for rc in /etc/bash.bashrc /etc/zsh/zshrc; do
+    [ ! -f $rc ] || grep -q {T3_IN_CONTAINER} $rc ||
+        echo 't3() {{ {T3_IN_CONTAINER} "$@"; }}' >> $rc
+done
+"""
 RUN = "/run/t3-sandbox"  # its files in the container
 Config = dict[str, Any]
 
@@ -426,6 +435,7 @@ def main() -> int:
     exec_args = ["--workspace-folder", str(project), "--id-label", label]
     exec_args += ["--override-config", str(override)]
     podman("cp", str(T3), f"{container}:{T3_IN_CONTAINER}", check=True)
+    podman("exec", container, "sh", "-c", T3_SETUP, check=True)
     session = str(os.getpid())
     opening = (
         contextlib.nullcontext()
