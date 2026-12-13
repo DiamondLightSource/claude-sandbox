@@ -84,10 +84,12 @@ agent controls, shown by a browser outside. An ordinary browser can reach the
 internal network for that page, so `claude-sandbox t3` opens it in a window that
 reaches only the server. Opening it in another browser is up to the user.
 
-The page can ask to open any address in the user's normal browser, which can
-reach the internal network with the user's logins. The launcher asks first, in a
-window that the page cannot answer. The remaining risk is a user who agrees
-without reading the address.
+Links to other sites open in the user's normal browser, which can reach the
+internal network with the user's logins. The launcher opens one only when
+Chromium reports a click by the user, and at most one for each click; the page
+can neither make up such a click nor open a link by itself. The remaining risk is
+the one that links in a terminal have: the page decides where a click leads, and
+nothing shows the address first.
 
 T3 Code's jail holds Claude's login alone. An agent that the user adds with
 [`t3-agent`](../how-to/use-t3-code.md#codex-and-pi) shares that jail, so each can

@@ -35,8 +35,8 @@ the socket that listens there must be one that the project's container holds
 ``claude-sandbox t3`` opens the window itself: :func:`alongside` starts this
 file with ``--wait`` beside the server, and ends it with the server.
 
-Links to other sites do not open in this window. ``t3_links.py`` asks, and
-opens them in the user's normal browser.
+Links to other sites do not open in this window. ``t3_links.py`` opens those
+that the user clicks in their normal browser.
 
 Linux only, and no root needed. On Windows, run it inside WSL. Standard
 library only.
@@ -392,7 +392,7 @@ def restrict(profile: Path) -> None:
     was = preferences.get("policy")
     policy = cast(dict[str, object], was) if isinstance(was, dict) else {}
     # What a page makes for itself (blob:, data:, about:) stays inside it. Other
-    # sites are stopped by t3_links.py, which asks, and by the namespace: here
+    # sites are stopped by t3_links.py, which sees them, and by the namespace: here
     # they would be refused before it sees them.
     allowed = ["http://*", "https://*", "blob:*", "data:*", "about:*"]
     preferences["policy"] = {
@@ -658,8 +658,7 @@ def _run(
             f"Opening T3 Code on 127.0.0.1:{port}. Pair with the code the server"
             " printed.\nThis window reaches only that port. "
             + (
-                "It asks before it opens a link to\nanother site in your normal"
-                " browser."
+                "Links you click to other\nsites open in your normal browser."
                 if show
                 else "Copy links to other sites to your\nnormal browser: there is"
                 " no xdg-open to pass them on."
