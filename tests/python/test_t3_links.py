@@ -147,6 +147,9 @@ def test_each_refusal_makes_the_next_question_wait_longer(clock: list[float]) ->
     assert not asks(8) and asks(2)
     end("third", "open")
     assert asks(0)
+    for n in range(6):
+        end(f"more{n}", "cancel")
+        assert asks(61)  # a minute at most
 
 
 @pytest.mark.parametrize("event", [True, False])
@@ -264,8 +267,9 @@ def test_frames_and_odd_addresses_are_refused_without_a_question() -> None:
     b.request("main", DOCS, frame="inside")
     for url in (f"http://127.0.0.1:{PORT}0/ x", "ftp://example.com/", 'http://a/"b'):
         b.request("main", url)
+    b.request("main", DOCS + "x" * 8192)  # more than a program can be given
     assert len(b.told("Fetch.failRequest")) == 1
-    assert len(b.told("Fetch.fulfillRequest")) == 3
+    assert len(b.told("Fetch.fulfillRequest")) == 4
     assert not b.told("Target.createTarget")
     b.request("main", f"http://127.0.0.1:{PORT}@example.com/")  # not the server
     assert len(b.told("Target.createTarget")) == 1

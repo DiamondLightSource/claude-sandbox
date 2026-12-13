@@ -71,7 +71,9 @@ var answer = new Promise(function (done) {
 });
 </script>"""
 
-# Run in each page before its own scripts: no windows that stay on top.
+# Run in each page before its own scripts: no windows that stay on top. It does
+# not reach a frame that Chromium gives a process of its own, such as a sandboxed
+# one, so it is the button's text that has to hold.
 NO_OVERLAYS = """delete window.documentPictureInPicture;
 delete HTMLVideoElement.prototype.requestPictureInPicture;"""
 
@@ -92,9 +94,12 @@ def private(host: str) -> bool:
 def web_address(url: str) -> bool:
     """Whether to offer ``url`` at all: http or https, and only characters that
     Chromium leaves in an address, so that no program it is handed to can take
-    it for two arguments or for an option."""
-    return re.fullmatch(r"https?://[!#-;=?-~]+", url) is not None and bool(
-        urlsplit(url).hostname
+    it for two arguments or for an option. Nor more of them than a program can
+    be given."""
+    return (
+        len(url) <= 8192
+        and re.fullmatch(r"https?://[!#-;=?-~]+", url) is not None
+        and bool(urlsplit(url).hostname)
     )
 
 
@@ -244,7 +249,7 @@ class Links:
         if target and target == self._question:
             self._question = self._link = ""
             if self._refused:
-                self._quiet = time.monotonic() + 3**self._refused
+                self._quiet = time.monotonic() + min(3**self._refused, 60)
 
     def _requested(self, session: str, params: Message) -> None:
         request = params["requestId"]
