@@ -8,6 +8,9 @@ mkdir -p "$tools/cli"
 # Its own Python: RHEL 8 has only 3.6.
 uv venv -q --clear --managed-python --python 3.13 "$tools/venv"
 uv pip install -q --python "$tools/venv/bin/python" nodejs-wheel-binaries==24.19.0
+# That Python does not look where RHEL keeps the certificates it trusts.
+rhel=/etc/pki/tls/certs/ca-bundle.crt
+[ ! -r "$rhel" ] || export SSL_CERT_FILE="${SSL_CERT_FILE:-$rhel}"
 "$tools/venv/bin/python" -I - "$tools/cli" <<'PY'
 import base64, hashlib, io, json, sys, tarfile, urllib.request as u
 d = json.load(u.urlopen("https://registry.npmjs.org/@devcontainers%2fcli/0.92.0"))["dist"]
