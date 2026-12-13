@@ -41,6 +41,18 @@ SHARED_SKILLS_REL = ".agents/skills"
 VERIFY_BATTERY = f"{LIBEXEC}/verify-sandbox-battery.sh"
 
 
+# T3 Code's managed policy, where it looks for it, and the installer's copies:
+# one per set of agents, since T3 uses any agent its policy allows, for such
+# things as commit messages, whether or not that agent can start.
+T3_POLICY = "/etc/t3code/policy.json"
+T3_POLICIES = f"{LIBEXEC}/t3-policies"
+
+
+def t3_policy_for(names: Iterable[str]) -> str:
+    """The copy that allows Claude and the agents in ``names``."""
+    return f"{T3_POLICIES}/{'-'.join(('claude', *names))}.json"
+
+
 @dataclass(frozen=True, slots=True)
 class AgentProfile:
     """One agent's knobs. ``$HOME``-relative paths carry no leading slash."""
@@ -68,6 +80,8 @@ class AgentProfile:
     optional: tuple[str, ...] = ()
     # Skills dirs of those agents, beside its own.
     more_skills: tuple[str, ...] = ()
+    # A file bound over T3_POLICY, unless an administrator wrote that one.
+    policy: str = ""
     # A server: the loopback port it listens on unless --port says otherwise,
     # relayed to the outer loopback for its client (0: not a server).
     serve_port: int = 0
@@ -238,6 +252,7 @@ def with_agents(
         home_files=(*profile.home_files, *(f for p in chosen for f in p.home_files)),
         home_tmpfs=(*profile.home_tmpfs, *(t for p in chosen for t in p.home_tmpfs)),
         more_skills=tuple(p.skills_rel for p in chosen),
+        policy=t3_policy_for(p.name for p in chosen),
         setenv=(
             *profile.setenv,
             *(pair for p in chosen for pair in p.setenv),

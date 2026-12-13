@@ -22,14 +22,21 @@ from claude_sandbox.installer import system
 from claude_sandbox.installer.actions import Action, Warn, Write
 from claude_sandbox.installer.steps import (
     T3_DIST,
-    T3_POLICY,
     Layout,
     Options,
     from_env,
     plan_shadow,
     plan_t3_policy,
 )
-from claude_sandbox.profiles import LIBEXEC, PROFILES, serving_port, with_agents
+from claude_sandbox.profiles import (
+    LIBEXEC,
+    PROFILES,
+    T3_POLICIES,
+    T3_POLICY,
+    serving_port,
+    t3_policy_for,
+    with_agents,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / ".devcontainer/claude-sandbox"
@@ -76,6 +83,12 @@ def test_the_jail_holds_claude_and_t3_and_no_other_agent() -> None:
 
 
 class Skilled(Home):
+    ours = True
+
+    def same(self, a: str, b: str) -> bool:
+        assert (a, b) == (T3_POLICY, t3_policy_for(()))
+        return self.ours
+
     def glob(self, pattern: str) -> list[str]:
         return ["/skills/tips/"] if pattern.startswith("/skills") else []
 
@@ -85,11 +98,13 @@ def test_other_agents_join_only_by_name() -> None:
     assert with_agents(PROFILES, PROFILES["claude"], ["codex"]) is PROFILES["claude"]
     env = {"HOME": "/h", "PATH": "/usr/local/bin"}
 
+    probe = Skilled()
+
     def build(*names: str) -> str:
         profile = with_agents(PROFILES, T3, names)
         argv = bwrap_build(
             profile, Config(), env, "/w", T3.real, [],
-            probe=Skilled(), shipped_skills_dir="/skills",
+            probe=probe, shipped_skills_dir="/skills",
         )  # fmt: skip
         return " ".join(argv)
 
@@ -103,6 +118,10 @@ def test_other_agents_join_only_by_name() -> None:
     both = build("pi", "codex")
     assert "--bind /h/.pi /h/.pi" in both
     assert "--setenv CLAUDE_SANDBOX_T3_AGENTS codex pi --" in both
+    assert f"--ro-bind {T3_POLICIES}/claude-codex-pi.json {T3_POLICY}" in both
+    assert T3_POLICY not in build()
+    probe.ours = False  # an administrator's
+    assert T3_POLICY not in build("codex")
     with pytest.raises(SandboxError, match="t3-agent = cursor"):
         build("pi", "cursor")
 
@@ -341,15 +360,35 @@ def test_the_policy_closes_remote_access(tmp_path: Path) -> None:
     assert limits["clients"] == ["local-browser"]
     for name in ("connect", "linkedEnvironments", "previewTunnel", "webhookTasks"):
         assert limits[name] is False
-    # Only the sandbox's own commands, which say so when an agent is off.
-    commands = {"claudeAgent": "claude", "codex": "codex", "pi": "pi"}
-    assert limits["providers"] == {
-        "allowedDrivers": list(commands),
-        "instances": {
-            driver: {"locked": True, "binaryPath": f"/usr/local/bin/{command}"}
-            for driver, command in commands.items()
-        },
+    claude = {"locked": True, "binaryPath": "/usr/local/bin/claude"}
+    providers = limits["providers"]
+    assert providers == {
+        "allowedDrivers": ["claudeAgent"],
+        "instances": {"claudeAgent": claude},
     }
+
+
+def test_each_set_of_agents_has_its_policy(tmp_path: Path) -> None:
+    where, options = layout(tmp_path), Options("1.0", with_t3=True)
+    written = {
+        str(a.path): a.data
+        for a in plan_t3_policy(where, options)
+        if isinstance(a, Write)
+    }
+    base = written.pop(str(where.system(T3_POLICY)))
+    assert written[str(where.system(t3_policy_for(())))] == base
+    assert len(written) == 4
+    for names in (["codex"], ["pi"], ["pi", "codex"]):
+        profile = with_agents(PROFILES, T3, names)
+        policy = json.loads(written[str(where.system(profile.policy))])
+        providers = policy["limits"].pop("providers")
+        assert providers["allowedDrivers"] == ["claudeAgent", *sorted(names)]
+        for name in names:
+            want = {"locked": True, "binaryPath": f"/usr/local/bin/{name}"}
+            assert providers["instances"][name] == want
+        rest = json.loads(base)
+        del rest["limits"]["providers"]
+        assert policy == rest  # nothing else is loosened
 
 
 @pytest.mark.parametrize("theirs", ['{"organization": "DLS"}', "[]", "not json"])
@@ -358,7 +397,8 @@ def test_an_administrators_policy_is_left_alone(tmp_path: Path, theirs: str) -> 
     dest = where.system(T3_POLICY)
     dest.parent.mkdir(parents=True)
     dest.write_text(theirs)
-    (warning,) = plan_t3_policy(where, options)
+    *others, warning = plan_t3_policy(where, options)
+    assert dest not in [a.path for a in others if isinstance(a, Write)]
     assert isinstance(warning, Warn) and "left unchanged" in warning.message
     dest.write_text('{"organization": "claude-sandbox"}')  # an older one of ours
     assert isinstance(plan_t3_policy(where, options)[-1], Write)

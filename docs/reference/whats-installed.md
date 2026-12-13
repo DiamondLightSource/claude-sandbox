@@ -30,7 +30,8 @@ into your own devcontainer.
 | `/etc/claude-gitconfig` | Curated Git config, refreshed from your identity at agent launch |
 | `/etc/claude-code/managed-settings.json` | Disables Claude's updater; preserves existing administrator settings and hooks |
 | `/etc/codex/managed_config.toml` | Disables Codex startup update checks; an administrator-owned file is left unchanged with a warning |
-| `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude, Codex and Pi, the last two of which refuse unless [`t3-agent`](configuration.md) names them; an administrator-owned file is left unchanged with a warning |
+| `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude; an administrator-owned file is left unchanged with a warning |
+| `/usr/libexec/claude-sandbox/t3-policies/` | With `WITH_T3=1` only: the same policy for each set of agents that [`t3-agent`](configuration.md) can name. T3 Code's jail mounts the matching one over `/etc/t3code/policy.json` |
 | `/etc/claude-sandbox.conf` | [Sandbox configuration](configuration.md) |
 
 The installer adds `passt` (providing `pasta`) for the network jail. Custom

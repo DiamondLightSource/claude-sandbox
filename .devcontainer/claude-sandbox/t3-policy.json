@@ -14,19 +14,11 @@
     "browserCookieImport": false,
     "telemetry": false,
     "providers": {
-      "allowedDrivers": ["claudeAgent", "codex", "pi"],
+      "allowedDrivers": ["claudeAgent"],
       "instances": {
         "claudeAgent": {
           "locked": true,
           "binaryPath": "/usr/local/bin/claude"
-        },
-        "codex": {
-          "locked": true,
-          "binaryPath": "/usr/local/bin/codex"
-        },
-        "pi": {
-          "locked": true,
-          "binaryPath": "/usr/local/bin/pi"
         }
       }
     },

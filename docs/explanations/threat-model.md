@@ -84,6 +84,10 @@ agent controls, shown by a browser outside. An ordinary browser can reach the
 internal network for that page, so `claude-sandbox t3` opens it in a window that
 reaches only the server. Opening it in another browser is up to the user.
 
+T3 Code's jail holds Claude's login alone. An agent that the user adds with
+[`t3-agent`](../how-to/use-t3-code.md#codex-and-pi) shares that jail, so each can
+then read and change the other's login and settings.
+
 ## The egress jail and the native sandbox
 
 The default jail uses an IPv4-only network namespace. It blocks RFC1918,

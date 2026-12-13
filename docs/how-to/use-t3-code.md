@@ -102,7 +102,8 @@ others' logins, settings and history, and send them to the open internet. On
 their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 ```
 
-- T3 Code still lists Codex when it is off, with the line to add.
+- T3 Code hides an agent that is off. In its terminal, `codex` and `pi` then
+  refuse, with the line to add.
 - Pi is also off in T3 Code's own settings: turn it on under **Settings →
   Providers**.
 - Leave Codex on **Full access**, T3 Code's default. In the other modes Codex
@@ -166,8 +167,10 @@ supported on the host.
 `/etc/t3code/policy.json` is owned by root and read-only in the jail. It turns
 off T3 Connect, LAN and Tailscale access, linked environments, the preview
 tunnel, webhooks, telemetry, self-update, agent browser tools, and every agent
-but Claude, Codex and Pi, which can run only as the sandbox installed them. The server does not start without a policy file. If an
-administrator already has a policy there, the installer leaves it and warns.
+but Claude and those that [`t3-agent` names](#codex-and-pi). Each can run only as
+the sandbox installed it. The server does not start without a policy file. If an
+administrator already has a policy there, the installer leaves it and warns, and
+it decides which agents T3 Code offers.
 
 ## What is kept
 
