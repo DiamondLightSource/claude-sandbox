@@ -7,19 +7,22 @@ claude-sandbox runs the whole server in the jail, and everything it starts
 inherits the jail. The window stays outside, with no X11 access for the agent.
 
 ```{warning}
-Experimental. The published image has T3 Code from 5.4.0-beta.1; until a full
-release, name that image yourself, as below.
+Experimental. It is in the beta releases only, so name the version, as below.
 ```
 
 ## Install the server
 
-The host launcher needs an image that has T3 Code:
+The published image has T3 Code from 5.4.0-beta.1. A launcher uses the image of
+its own version:
 
 ```bash
-export CLAUDE_SANDBOX_IMAGE=ghcr.io/diamondlightsource/claude-sandbox:5.4.0-beta.1
+uvx claude-sandbox@5.4.0b1 t3
 ```
 
-or build one from a clone, where `T3_VERSION` pins a release:
+If `CLAUDE_SANDBOX_IMAGE` is set, the launcher uses that image instead, so unset
+it. The commands below leave out `uvx` and the version.
+
+You can also build the image from a clone, where `T3_VERSION` pins a release:
 
 ```bash
 podman build --target claude-sandbox --build-arg WITH_T3=1 -t claude-sandbox:t3 .
@@ -36,7 +39,7 @@ claude-sandbox --recreate t3
 In your own devcontainer T3 Code is opt-in:
 
 ```bash
-WITH_T3=1 uvx claude-sandbox install
+WITH_T3=1 uvx claude-sandbox@5.4.0b1 install
 ```
 
 ## Start it
@@ -102,16 +105,32 @@ others' logins, settings and history, and send them to the open internet. On
 their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 ```
 
-- T3 Code hides an agent that is off. In its terminal, `codex` and `pi` then
+- T3 Code greys out or hides an agent that is off. In its terminal, `codex` and `pi` then
   refuse, with the line to add.
 - With Codex on, T3 Code also uses it for thread titles and commit messages, in
   Claude's threads too. **Text generation model** in its settings changes that;
   source control has a setting of its own.
 - Pi is also off in T3 Code's own settings: turn it on under **Settings →
   Providers**.
-- Leave Codex on **Full access**, T3 Code's default. In the other modes Codex
-  wraps each command in a sandbox of its own, which cannot start inside this one,
-  so the commands fail. Full access is still inside the jail.
+- Leave Codex on **Full access**. In the other modes Codex wraps each command in
+  a sandbox of its own, which cannot start inside this one, so the commands fail.
+  Full access is still inside the jail. T3 Code has one default for every agent,
+  so with Codex on that default is Full access, for Claude's threads too.
+- Pi has no Auto mode. Unless you choose another, its threads start in
+  **Supervised**, which asks before each action.
+
+## Permissions
+
+New threads start in **Auto**, unless [Codex is on](#codex-and-pi): Claude Code's
+own auto mode approves routine actions, and may ask you about others. T3 Code's
+own default, **Full access**, asks about nothing. The jail is the same in both.
+
+- For one thread, click the mode under the message box or, once the thread has
+  started, the model's name and then the mode. Ctrl+Shift+A opens either.
+- For new threads, change **Default permissions** under **Settings → Threads**.
+
+Where Claude's settings or the model do not allow auto mode, T3 Code asks about
+each action instead.
 
 ## Why a separate window
 

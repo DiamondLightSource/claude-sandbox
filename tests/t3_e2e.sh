@@ -25,6 +25,11 @@ export CLAUDE_SANDBOX_T3_AGENTS=codex
 [ "$(allowed)" = '"allowedDrivers":["claudeAgent","codex"],' ] \
     || fail "the policy with Codex: $(allowed)"
 pass "T3 Code's policy allows the agents that are on"
+# T3 Code checks the setting's name and value when it reads the policy.
+default() { t3 policy show | sed -n 's/.*defaultRuntimeMode = "\([a-z-]*\)".*/\1/p'; }
+[ "$(default)" = "" ] || fail "with Codex the default is $(default)"
+[ "$(CLAUDE_SANDBOX_T3_AGENTS='' default)" = auto ] || fail "Auto is not the default"
+pass "Auto is the default for new threads, unless Codex is on"
 
 log="$(mktemp)"
 # Its own session, so that stopping it stops all of it. The server exits when
