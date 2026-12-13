@@ -115,8 +115,10 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 - In every mode but Full access, Codex wraps each command in a sandbox of its
   own, with no network. So that it can start, T3 Code's jail runs as uid 1000
   when Codex is on, though its name is still `root`. That holds for Claude's
-  threads too. If Codex's commands fail there, set its threads to **Full
-  access**, which is still inside the jail.
+  threads too.
+- Some hosts refuse a sandbox inside the jail, Ubuntu 26.04 among them. Codex's
+  commands then fail: set its threads to **Full access**, which is still inside
+  the jail. `claude-sandbox verify --agent t3` says `refused` at check 26 there.
 - Pi has no Auto mode. Unless you choose another, its threads start in
   **Supervised**, which asks before each action.
 

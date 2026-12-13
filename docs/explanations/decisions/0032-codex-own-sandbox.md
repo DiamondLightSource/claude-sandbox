@@ -31,6 +31,9 @@ Pi alone, nor any agent on its own.
 ## Consequences
 
 - Auto is T3 Code's default for new threads whichever agents are on.
+- A host can still refuse: on Ubuntu 26.04 a process inside bwrap may not make a
+  user namespace. Codex then needs Full access. We do not work around a
+  host's own rule.
 - Programs in that jail that insist on uid 0 fail.
 - A command can now start a working sandbox of its own. It cannot change the
   jail's mounts or routes from there: battery check 26 tries.
