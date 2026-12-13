@@ -48,6 +48,15 @@ T3_POLICY = "/etc/t3code/policy.json"
 T3_POLICIES = f"{LIBEXEC}/t3-policies"
 
 
+# The accounts inside a jail that runs as JAIL_UID: root's name and home on it.
+JAIL_PASSWD = f"{LIBEXEC}/t3-passwd"
+JAIL_UID = 1000
+# The installer's copy of bwrap, to start that jail with. Ubuntu 26.04 has an
+# AppArmor profile for /usr/bin/bwrap, by its path, under which nothing that
+# bwrap starts can make a sandbox of its own (ADR 32).
+JAIL_BWRAP = f"{LIBEXEC}/bwrap"
+
+
 def t3_policy_for(names: Iterable[str]) -> str:
     """The copy that allows Claude and the agents in ``names``."""
     return f"{T3_POLICIES}/{'-'.join(('claude', *names))}.json"
@@ -88,6 +97,11 @@ class AgentProfile:
     # A /proc of the jail's own PID namespace, for an agent that looks its own
     # processes up there. The others see the container's, read-only.
     own_proc: bool = False
+    # Run as JAIL_UID where it would be root, for an agent that puts commands
+    # in a sandbox of its own. The kernel lets a root without capabilities
+    # give none of its namespaces a uid map. Needs own_proc: the map is a file
+    # there. Set by ``with_agents`` only.
+    as_user: bool = False
 
 
 PROFILES: Mapping[str, AgentProfile] = {
@@ -253,6 +267,7 @@ def with_agents(
         home_tmpfs=(*profile.home_tmpfs, *(t for p in chosen for t in p.home_tmpfs)),
         more_skills=tuple(p.skills_rel for p in chosen),
         policy=t3_policy_for(p.name for p in chosen),
+        as_user="codex" in names,
         setenv=(
             *profile.setenv,
             *(pair for p in chosen for pair in p.setenv),

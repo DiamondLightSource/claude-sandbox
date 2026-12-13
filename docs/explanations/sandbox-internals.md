@@ -121,7 +121,9 @@ exceptions also grant service access while the jail is enabled.
 All agents use `--unshare-pid`. All but T3 Code retain the read-only outer
 `/proc`; its process IDs differ from sandbox-local IDs. T3 Code looks its own
 processes up by ID, so it gets a fresh `/proc` that shows only the sandbox's
-(`own_proc` in `profiles.py`). Verification check 07 uses
+(`own_proc` in `profiles.py`). Where Codex is on there, the jail also runs as
+uid 1000 from a copy of bwrap (`as_user`), for {ref}`Codex's own sandbox <adr-codex-own-sandbox>`.
+Verification check 07 uses
 the `NSpid` nesting information to check PID namespace isolation.
 
 ## Egress-jail mechanism: holder netns + pasta-attach

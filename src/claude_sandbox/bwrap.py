@@ -20,6 +20,9 @@ from pathlib import Path
 from .config import Config, lines, words
 from .errors import SandboxError
 from .profiles import (
+    JAIL_BWRAP,
+    JAIL_PASSWD,
+    JAIL_UID,
     LIBEXEC,
     SHARED_SKILLS_REL,
     SHIPPED_SKILLS_DIR,
@@ -114,7 +117,8 @@ PROC_READ_ONLY = ("bus", "fs", "irq", "sys", "sysrq-trigger")
 class Probe:
     """The filesystem facts the builder may ask for: the real filesystem,
     or a test's. Each follows symlinks, as the shell's ``test`` operators
-    do. A test replaces the first five; the rest derive from ``mode``."""
+    do. A test replaces what its host needs; ``is_dir`` and those after it
+    derive from ``mode``."""
 
     def mode(self, path: str) -> int:
         """``st_mode``, or 0 when ``path`` does not resolve."""
@@ -122,6 +126,9 @@ class Probe:
             return os.stat(path).st_mode
         except OSError:
             return 0
+
+    def is_root(self) -> bool:
+        return os.geteuid() == 0
 
     def readable(self, path: str) -> bool:
         return os.access(path, os.R_OK)
@@ -258,7 +265,7 @@ def bwrap_build(
     home = env.get("HOME") or "/root"
 
     argv = [
-        "bwrap",
+        JAIL_BWRAP if profile.as_user else "bwrap",
         "--ro-bind", "/", "/",
         # Fresh /dev (not --dev-bind) hides the host's /dev/pts so a TIOCSTI
         # inside the sandbox can only inject into the script(1)-allocated pty
@@ -449,6 +456,11 @@ def bwrap_build(
         if probe.readable(path):
             argv += ["--bind", "/dev/null", path]
 
+    # Anyone but root keeps their own uid, which serves as well.
+    as_user = profile.as_user and probe.is_root()
+    if as_user:
+        argv += ["--ro-bind", JAIL_PASSWD, "/etc/passwd"]
+
     # Use the staged pasta-forwarder resolver inside the network jail.
     resolv = env.get("CLAUDE_SANDBOX_JAIL_RESOLV", "")
     if resolv and probe.readable(resolv):
@@ -491,7 +503,11 @@ def bwrap_build(
         # --unshare-user-try is required when bwrap runs as root inside a
         # nested container that lacks CAP_SYS_ADMIN. When bwrap runs as
         # non-root it implicitly unshares user anyway.
-        "--unshare-user-try",
+        *(
+            ("--unshare-user", "--uid", str(JAIL_UID))
+            if as_user
+            else ("--unshare-user-try",)
+        ),
         "--unshare-pid",
         "--unshare-ipc",
         "--unshare-uts",

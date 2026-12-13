@@ -112,21 +112,22 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
   source control has a setting of its own.
 - Pi is also off in T3 Code's own settings: turn it on under **Settings →
   Providers**.
-- Leave Codex on **Full access**. In the other modes Codex wraps each command in
-  a sandbox of its own, which cannot start inside this one, so the commands fail.
-  Full access is still inside the jail. T3 Code has one default for every agent,
-  so with Codex on that default is Full access, for Claude's threads too. A thread
-  started before you turned Codex on keeps its mode: change it before you use
-  Codex there.
+- In every mode but Full access, Codex wraps each command in a sandbox of its
+  own, with no network. So that it can start, T3 Code's jail runs as uid 1000
+  when Codex is on, though its name is still `root`. That holds for Claude's
+  threads too.
+- If Codex's commands fail because the host refuses a sandbox inside the jail, set
+  its threads to **Full access**, which is still inside the jail. `claude-sandbox
+  verify --agent t3` says `refused` at check 26 on such a host.
 - Pi has no Auto mode. Unless you choose another, its threads start in
   **Supervised**, which asks before each action.
 
 ## Permissions
 
-New threads start in **Auto**, unless [Codex is on](#codex-and-pi): Claude Code's
-own auto mode approves routine actions, and may ask you about others. T3 Code's
-own default, **Full access**, asks about nothing. The jail is the same in both.
-(5.4.0-beta.1 starts every thread in Full access.)
+New threads start in **Auto**: the agent's own auto mode approves routine
+actions, and may ask you about others. T3 Code's own default, **Full access**,
+asks about nothing. The jail is the same in both. (In 5.4.0-beta.2 threads start
+in Full access when Codex is on, and Codex works in no other mode.)
 
 - For one thread, click the mode under the message box or, once the thread has
   started, the model's name and then the mode. Ctrl+Shift+A opens either.

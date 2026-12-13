@@ -17,7 +17,8 @@ filter cannot see the family they ask for:
   32-bit x86 program has no fallback, so it gets no sockets at all (ADR 31).
 
 The calls on keys (``add_key``, ``request_key``, ``keyctl``) give ENOSYS too.
-Keys belong to the user, not to a namespace, and may be Kerberos tickets.
+Keys belong to the user, not to a namespace, and may be Kerberos tickets. The
+jail hides ``/proc/keys``, but a sandbox started inside it has its own /proc.
 
 bwrap loads it (``--seccomp``) after its own set-up, for its PID 1 and every
 process of the session, and does not start without it. It adds to the
