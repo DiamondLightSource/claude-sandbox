@@ -1,26 +1,21 @@
-"""Links from T3 Code's window to other sites: ask, then open them in the
-user's normal browser.
+"""Links from T3 Code's window to other sites: a click opens them in the user's
+normal browser.
 
 The window can reach only the T3 server, so such a link would fail there. But
 the agent controls the page, and the normal browser can reach the internal
-network with the user's logins. So nothing is opened until the user has seen
-the whole address and agreed.
+network with the user's logins. So a page may not open one by itself: each
+click by the user opens one address at most, as it does in a terminal. Where
+the click leads is for the user to judge, as it is there.
 
 Chromium's ``--remote-debugging-pipe`` gives the launcher two file descriptors
 to control the browser with. There is no port, and the page cannot reach them.
-:class:`Links` stops each page's request for another site's document, and asks
-in a window that it makes itself: the page that held the link has no handle on
-it, so it can neither press its button nor change its text. A page may still
-find a way to put something on top of it, as it can with a picture-in-picture
-window, so the button itself names the site: whoever can press it can read it.
+:class:`Links` stops each page's request for another site's document, and
+passes it on only just after a click that Chromium itself says was the user's.
 
 Standard library only.
 """
 
-import base64
 import contextlib
-import html
-import ipaddress
 import json
 import os
 import re
@@ -35,64 +30,29 @@ from urllib.parse import urlsplit
 Message = dict[str, Any]
 Reply = Callable[[Message], None]
 
-# The question. The button starts working when the window has been in front,
-# undisturbed, for a second: one that appears under a moving mouse, or that the
-# page covered until now, must not catch a click meant for something else.
-# Nothing has the focus, so a key pressed in passing does nothing either.
-PAGE = """<!doctype html><meta charset="utf-8"><title>Open a link?</title>
-<style>
-body { font: 15px system-ui, sans-serif; margin: 24px; color-scheme: light dark }
-#url { font-family: monospace; overflow-wrap: anywhere; max-height: 9em;
-  overflow-y: auto; border: 1px solid #888; padding: 8px }
-#warning { color: #c33; font-weight: bold }
-button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0 }
-button:disabled { pointer-events: none } /* so that the page sees the press */
-</style>
-<h3>Open this in your normal browser?</h3>
-<p>A page in T3 Code's window asks to open <b>%(host)s</b>:</p>
-<p id="url">%(url)s</p>
-<p id="warning">%(warning)s</p>
-<p>The agent may have chosen this address. Your normal browser can reach your
-internal network, and has your logins.</p>
-<button id="open" disabled>%(button)s</button><button id="no">Cancel</button>
-<script>
-var answer = new Promise(function (done) {
-  var open = document.getElementById("open"), since = 0;
-  ["pointerdown", "keydown"].forEach(function (type) {
-    addEventListener(type, function () { if (open.disabled) since = 0; }, true);
-  });
-  setInterval(function () {
-    if (!document.hasFocus() || document.hidden) since = 0;
-    else since = since || performance.now();
-    open.disabled = !since || performance.now() - since < 1000;
-  }, 50);
-  open.onclick = function (e) { if (e.isTrusted) done("open"); };
-  document.getElementById("no").onclick = function () { done("cancel"); };
-});
-</script>"""
-
-# Run in each page before its own scripts: no windows that stay on top. It does
-# not reach a frame that Chromium gives a process of its own, such as a sandboxed
-# one, so it is the button's text that has to hold.
-NO_OVERLAYS = """delete window.documentPictureInPicture;
-delete HTMLVideoElement.prototype.requestPictureInPicture;"""
-
-
-def private(host: str) -> bool:
-    """Whether ``host`` looks internal. A hint only: a name that looks public
-    can stand for an internal address."""
-    try:
-        return not ipaddress.ip_address(host).is_global
-    except ValueError:
-        pass
-    name = host.rstrip(".").lower()
-    return "." not in name or name.endswith(
-        (".localhost", ".local", ".internal", ".lan", ".home.arpa")
-    )
+# Tells the launcher of each click. It runs in a world of its own in each page,
+# before the page's scripts: they can neither see ``clicked`` nor remove the
+# listeners, and a click they make up is not trusted. Chromium's own are, and one
+# press can make many: a label clicks what it names, which can be in the next
+# label, and a key held on a button clicks it again and again. So each press of a
+# button or key counts once. The link menu tells the page only that it opened.
+WORLD = "claude-sandbox"
+CLICKS = """let pressed = false;
+for (const type of ["pointerdown", "keydown"])
+  addEventListener(type, (e) => {
+    if (e.isTrusted && !e.repeat) pressed = true;
+  }, true);
+for (const type of ["click", "auxclick", "contextmenu"])
+  addEventListener(type, (e) => {
+    if (e.isTrusted && pressed) { pressed = false; clicked(""); }
+  }, true);"""
+# A button may need the server's answer before it knows the address. Chromium
+# allows a page's own window.open() as long.
+CLICK_LASTS = 5.0
 
 
 def web_address(url: str) -> bool:
-    """Whether to offer ``url`` at all: http or https, and only characters that
+    """Whether to open ``url`` at all: http or https, and only characters that
     Chromium leaves in an address, so that no program it is handed to can take
     it for two arguments or for an option. Nor more of them than a program can
     be given."""
@@ -101,21 +61,6 @@ def web_address(url: str) -> bool:
         and re.fullmatch(r"https?://[!#-;=?-~]+", url) is not None
         and bool(urlsplit(url).hostname)
     )
-
-
-def question(url: str) -> str:
-    """The ``data:`` address of the window that asks about ``url``."""
-    host = urlsplit(url).hostname or ""
-    warning = "This looks like an address on your internal network." * private(host)
-    # The end of a long name says whose it is.
-    short = host if len(host) <= 40 else "\N{HORIZONTAL ELLIPSIS}" + host[-39:]
-    page = PAGE % {
-        "button": html.escape(f"Open {'internal address ' * private(host)}{short}"),
-        "host": html.escape(host),
-        "url": html.escape(url),
-        "warning": html.escape(warning),
-    }
-    return "data:text/html;base64," + base64.b64encode(page.encode()).decode()
 
 
 def opener(
@@ -167,13 +112,8 @@ class Links:
         self._targets: dict[str, str] = {}  # session: its target
         self._main = ""  # the first session: T3 Code's own window
         self._wanted: dict[str, str] = {}  # session: where its page set off for
-        self._link = ""  # what the open question is about, if there is one
-        self._question = ""  # its target
-        self._gone = ""  # the target that closed last
-        self._ready: set[str] = set()  # targets whose page has loaded
         self._empty: dict[str, float] = {}  # windows a page opened: when to look
-        self._refused = 0  # questions since the last one answered with Open
-        self._quiet = 0.0  # no question until then
+        self._clicked = float("-inf")  # when, unless an address has used it
 
     def call(
         self, method: str, session: str = "", then: Reply | None = None, **params: Any
@@ -213,24 +153,32 @@ class Links:
                     self._wanted[session] = params["url"]
             case "Page.frameNavigated":
                 self._navigated(session, params["frame"])
-            case "Page.loadEventFired":
-                self._ready.add(self._targets.get(session, ""))
-                self._listen()
+            case "Runtime.bindingCalled":
+                if params["name"] == "clicked":
+                    self._clicked = time.monotonic()
             case _:
                 pass
 
     def _attached(self, session: str, target: Message) -> None:
+        # Frames with a process of their own, such as sandboxed ones, are
+        # targets too: only their clicks are of interest.
+        self.call(
+            "Target.setAutoAttach",
+            session,
+            autoAttach=True,
+            waitForDebuggerOnStart=True,
+            flatten=True,
+            filter=[{"type": "iframe"}],
+        )
+        self._report_clicks(session)
+        if target.get("type") == "iframe":
+            self.call("Runtime.runIfWaitingForDebugger", session)
+            return
         self._targets[session] = target["targetId"]
         self._main = self._main or session
         pages = {"urlPattern": "*", "resourceType": "Document"}
         self.call("Fetch.enable", session, patterns=[pages])
         self.call("Page.enable", session)
-        self.call(
-            "Page.addScriptToEvaluateOnNewDocument",
-            session,
-            source=NO_OVERLAYS,
-            runImmediately=True,
-        )
 
         def tree(result: Message) -> None:
             root: Message = result.get("frameTree") or {}
@@ -238,18 +186,26 @@ class Links:
 
         self.call("Page.getFrameTree", session, tree)  # it may be there already
         if target.get("openerId"):
-            self._empty[session] = time.monotonic() + 2
+            self._empty[session] = time.monotonic() + CLICK_LASTS
         self.call("Runtime.runIfWaitingForDebugger", session)
 
+    def _report_clicks(self, session: str) -> None:
+        self.call("Runtime.enable", session)  # or no binding is reported
+        self.call(
+            "Runtime.addBinding", session, name="clicked", executionContextName=WORLD
+        )
+        self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            session,
+            source=CLICKS,
+            worldName=WORLD,
+            runImmediately=True,
+        )
+
     def _detached(self, session: str) -> None:
-        self._gone = target = self._targets.pop(session, "")
+        self._targets.pop(session, None)
         self._empty.pop(session, None)
         self._wanted.pop(session, None)
-        self._ready.discard(target)
-        if target and target == self._question:
-            self._question = self._link = ""
-            if self._refused:
-                self._quiet = time.monotonic() + min(3**self._refused, 60)
 
     def _requested(self, session: str, params: Message) -> None:
         request = params["requestId"]
@@ -282,8 +238,9 @@ class Links:
         wanted = self._wanted.pop(session, "")
         if url == "https" + wanted.removeprefix("http"):
             url = wanted  # an internal site may have no https
-        self._close_if_empty(session)  # opened for the link alone
-        self._ask(url)
+        # Opened for the link alone, though T3 Code may have put the link in it.
+        self._close_if_empty(session, "!document.body?.innerText.trim()")
+        self._open(url)
 
     def _close(self, session: str) -> None:
         if session == self._main:  # on an error page, after all
@@ -291,57 +248,16 @@ class Links:
         elif target := self._targets.get(session):
             self.call("Target.closeTarget", targetId=target)
 
-    def _ask(self, url: str) -> None:
-        """One question at a time, and after each that is refused a longer wait
-        for the next: a page could otherwise bury the user, or wear them out."""
-        if self._link or time.monotonic() < self._quiet or not web_address(url):
-            return
-        self._link = url
-        self._refused += 1
+    def _open(self, url: str) -> None:
+        """One address for each click: Chromium may report a link twice, and a
+        page could otherwise open any number."""
+        if time.monotonic() - self._clicked < CLICK_LASTS and web_address(url):
+            self._clicked = float("-inf")
+            self._show(url)
 
-        def created(result: Message) -> None:
-            # Only this number says which window is ours: the page can open
-            # windows too, and one of those must not answer for the user.
-            self._question = str(result.get("targetId", ""))
-            if self._question in ("", self._gone):  # refused, or closed already
-                self._question = self._link = ""
-            self._listen()
-
-        self.call(
-            "Target.createTarget",
-            then=created,
-            url=question(url),
-            newWindow=True,
-            width=620,
-            height=460,
-        )
-
-    def _listen(self) -> None:
-        """Wait for the answer, once the question's page is there."""
-        if not self._question or self._question not in self._ready:
-            return
-        self._ready.discard(self._question)  # once
-        target, link = self._question, self._link
-        session = next(s for s, t in self._targets.items() if t == target)
-
-        def answered(result: Message) -> None:
-            if target != self._question:  # closed
-                return
-            if value_of(result) == "open":
-                self._refused = 0
-                self._show(link)
-            self._close(session)
-
-        self.call(
-            "Runtime.evaluate",
-            session,
-            answered,
-            expression="answer",
-            awaitPromise=True,
-            returnByValue=True,
-        )
-
-    def _close_if_empty(self, session: str) -> None:
+    def _close_if_empty(
+        self, session: str, empty: str = "!document.body?.hasChildNodes()"
+    ) -> None:
         def looked(result: Message) -> None:
             if value_of(result) is True:
                 self._close(session)
@@ -353,7 +269,7 @@ class Links:
             looked,
             # Chromium's own page, where the profile's block list refused it.
             expression='location.protocol === "chrome-error:" ||'
-            ' location.href === "about:blank" && !document.body?.hasChildNodes()',
+            f' location.href === "about:blank" && {empty}',
             returnByValue=True,
         )
 

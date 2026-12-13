@@ -2,18 +2,22 @@
 
 import argparse
 import contextlib
+import http.server
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from claude_sandbox.host import t3_browser as t3
+from claude_sandbox.host import t3_links
 
 
 def namespaces() -> bool:
@@ -463,3 +467,155 @@ def test_listener(tmp_path: Path) -> None:
             assert t3.listener(port) == str(os.fstat(s.fileno()).st_ino)
     assert t3.listener(port) is None
     assert t3.listener(port, tmp_path / "absent") is None
+
+
+# What a page does by itself, then one link or button in each 40 pixels.
+LINKS = b"""<!doctype html><body style="margin: 0">
+<style>a, button { position: absolute; left: 0; width: 300px; height: 30px }</style>
+<a style="top: 0" href="https://blank.example/" target="_blank">blank</a>
+<a style="top: 40px" href="https://same.example/">same</a>
+<button style="top: 80px" onclick="setTimeout(() =>
+  window.open('https://late.example/'), 1000)">late</button>
+<button style="top: 120px" onclick="window.open('https://one.example/');
+  location = 'https://two.example/'">two at once</button>
+<label style="position: absolute; top: 160px" for="o1">one press, many clicks
+</label><label for="o2"><output id="o1"></output></label><label for="o3">
+<output id="o2"></output></label><input type="checkbox" id="o3">
+<button style="top: 200px" id="held">held</button>
+<button style="top: 240px" oncontextmenu="open_('menu')">menu</button>
+<iframe style="position: absolute; left: 0; top: 280px; border: 0"
+  sandbox="allow-scripts allow-popups" srcdoc="<body style='margin: 0'>
+  <a href='https://framed.example/' target=_blank>framed</a>"></iframe>
+<button style="top: 480px" onclick="const w = window.open();
+  const a = w.document.createElement('a'); a.href = 'https://blank2.example/';
+  w.document.body.append(a); a.click()">through a blank window</button>
+<script>
+let n = 0;
+const open_ = (name) => { location = `https://${name}${n++}.example/` };
+const slowly = (name) => {
+  open_(name);
+  for (const end = Date.now() + 300; Date.now() < end; );
+};
+for (const label of document.querySelectorAll("label"))
+  label.addEventListener("click", () => slowly("label"));
+held.onfocus = () => fetch("/focused");
+held.onclick = () => slowly("held");
+onload = () => {
+  window.open("https://popup.example/");
+  for (const link of document.links) link.click();
+  const made = { ctrlKey: true, bubbles: true, cancelable: true };
+  document.links[1].dispatchEvent(new MouseEvent("click", made));
+  setTimeout(() => { location = "https://itself.example/" }, 300);
+  setTimeout(() => fetch("/" + typeof clicked), 800);
+};
+</script>"""
+
+
+@needs_namespace
+def test_only_the_users_clicks_open_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a real browser, which the launcher's own code confines and controls."""
+    browser = t3.find_browser(os.environ)
+    if browser is None:
+        pytest.skip("no Chromium-based browser")
+    asked: list[str] = []
+    sessions: list[str] = []
+    windows: set[str] = set()
+    shown: list[str] = []
+    done = threading.Event()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(LINKS)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    class Links(t3_links.Links):
+        def handle(self, message: t3_links.Message) -> None:
+            if message.get("method") == "Target.attachedToTarget":
+                if message["params"]["targetInfo"]["type"] == "page":
+                    windows.add(message["params"]["sessionId"])
+                sessions.append(message["params"]["sessionId"])
+            if message.get("method") == "Target.detachedFromTarget":
+                windows.discard(message["params"]["sessionId"])
+            super().handle(message)
+
+    monkeypatch.setattr(t3_links, "Links", Links)
+
+    def until(true: Callable[[], bool]) -> None:
+        end = time.monotonic() + 20
+        while not true() and time.monotonic() < end:
+            time.sleep(0.05)
+
+    def user(write: int) -> None:
+        def send(method: str, **params: object) -> None:
+            message = {"id": 1_000_000, "method": method, "params": params}
+            message["sessionId"] = sessions[0]
+            os.write(write, json.dumps(message).encode() + b"\0")
+
+        def click(y: int, button: str = "left", modifiers: int = 0) -> None:
+            before = len(shown)
+            for kind in ("mousePressed", "mouseReleased"):
+                at = {"type": kind, "x": 20, "y": y, "modifiers": modifiers}
+                send("Input.dispatchMouseEvent", **at, button=button, clickCount=1)
+            until(lambda: len(shown) > before)
+
+        until(lambda: "/undefined" in asked)  # the page cannot see the binding
+        shown.append("-- clicks")
+        click(10)
+        click(50)
+        click(50, modifiers=2)  # Ctrl
+        click(50, button="middle")
+        click(90)
+        click(130)
+        click(170)
+        time.sleep(1.5)
+        send("Runtime.evaluate", expression="held.focus()")
+        until(lambda: "/focused" in asked)  # a key could overtake it
+        for repeat in [False, True, True, True]:
+            enter = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+            send(
+                "Input.dispatchKeyEvent",
+                **{"type": "keyDown", "text": "\r", "autoRepeat": repeat, **enter},
+            )
+        time.sleep(2)
+        click(250, button="right")
+        click(290)
+        click(490)
+        until(lambda: len(windows) == 1)
+        time.sleep(1)
+        done.set()
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_port
+
+        def control(read: int, write: int) -> None:
+            threading.Thread(target=user, args=(write,), daemon=True).start()
+            t3_links.serve(port, read, write, shown.append)
+
+        command = t3.browser_command(browser, tmp_path / "profile", port)
+        options = ["--headless", "--remote-debugging-pipe"]
+        with t3.Confined(port) as confined:
+            confined.run([browser, *options, *command[1:]], True, done.is_set, control)
+        server.shutdown()
+    same = "https://same.example/"
+    assert [re.sub(r"\d", "", url) for url in shown] == [
+        "-- clicks",
+        "https://blank.example/",
+        *(same, same, same),
+        "https://late.example/",
+        "https://one.example/",
+        "https://label.example/",
+        "https://held.example/",
+        "https://menu.example/",
+        "https://framed.example/",
+        "https://blank.example/",
+    ]
+    assert len(windows) == 1  # no empty ones are left
