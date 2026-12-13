@@ -37,7 +37,8 @@ model: https://diamondlightsource.github.io/claude-sandbox/
 The network is open to the internet and DNS but blackholes private
 address ranges unless the user has added `allow-ip` entries. Nested
 namespaces are refused, so tools that want their own sandbox (Electron,
-some test runners) need a no-sandbox flag.
+some test runners) need a no-sandbox flag. The exception is T3 Code with
+Codex on, where `id -u` gives 1000.
 
 ## What only the outer container can do
 

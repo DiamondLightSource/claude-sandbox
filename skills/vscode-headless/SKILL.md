@@ -36,8 +36,7 @@ describes the outer container and how the user reaches it.
 Ask the user to run
 [scripts/install-vscode-driver-deps.sh](scripts/install-vscode-driver-deps.sh)
 outside the sandbox, in `claude-sandbox shell` or a devcontainer terminal. The
-sandbox root is read-only and nested namespaces are refused, so `apt-get
-install` fails inside it. The sandbox sees the packages immediately without a
+sandbox root is read-only, so `apt-get install` fails inside it. The sandbox sees the packages immediately without a
 restart. They persist until the container is recreated. VS Code lands on
 `/cache`, which survives recreation. The script also writes a `code` shim to
 `/usr/local/bin` that adds the arguments root needs and keeps settings on
