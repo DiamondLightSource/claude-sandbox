@@ -115,7 +115,9 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 - Leave Codex on **Full access**. In the other modes Codex wraps each command in
   a sandbox of its own, which cannot start inside this one, so the commands fail.
   Full access is still inside the jail. T3 Code has one default for every agent,
-  so with Codex on that default is Full access, for Claude's threads too.
+  so with Codex on that default is Full access, for Claude's threads too. A thread
+  started before you turned Codex on keeps its mode: change it before you use
+  Codex there.
 - Pi has no Auto mode. Unless you choose another, its threads start in
   **Supervised**, which asks before each action.
 
@@ -124,10 +126,12 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 New threads start in **Auto**, unless [Codex is on](#codex-and-pi): Claude Code's
 own auto mode approves routine actions, and may ask you about others. T3 Code's
 own default, **Full access**, asks about nothing. The jail is the same in both.
+(5.4.0-beta.1 still starts every thread in Full access.)
 
 - For one thread, click the mode under the message box or, once the thread has
   started, the model's name and then the mode. Ctrl+Shift+A opens either.
-- For new threads, change **Default permissions** under **Settings → Threads**.
+- For new threads, change **Permissions** under **Settings → Threads → New
+  threads**.
 
 Where Claude's settings or the model do not allow auto mode, T3 Code asks about
 each action instead.
