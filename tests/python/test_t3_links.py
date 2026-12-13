@@ -110,8 +110,9 @@ def test_a_link_opens_outside_only_after_the_question(
 ) -> None:
     b = Browser().t3()
     b.ask()
-    (failed,) = b.told("Fetch.failRequest")
-    assert failed["sessionId"] == "s-main"
+    (stopped,) = b.told("Fetch.fulfillRequest")
+    assert stopped["sessionId"] == "s-main"
+    assert stopped["params"]["responseCode"] == 204  # the page stays
     assert b.asked() == ["s-question"] and b.shown == []
     b.answer(value)
     assert b.shown == opens
@@ -169,6 +170,46 @@ def test_a_link_that_chromium_started_on_by_itself(event: bool) -> None:
     assert b.closed() == ["tab"]
 
 
+def test_so_is_that_links_own_address() -> None:
+    b = Browser().t3()
+    b.attach("tab")
+    at = {"frameId": "tab", "url": "http://a.example/"}
+    b.event("Page.frameStartedNavigating", "s-tab", **at)
+    frame = {"id": "tab", "unreachableUrl": "https://a.example/"}
+    b.event("Page.frameNavigated", "s-tab", frame=frame)
+    b.attach("question")
+    b.reply("Target.createTarget", targetId="question")
+    b.event("Page.loadEventFired", "s-question")
+    b.answer("open")
+    assert b.shown == ["http://a.example/"]
+
+
+def test_t3_codes_own_window_is_never_closed() -> None:
+    b = Browser().t3()
+    b.event("Page.frameNavigated", "s-main", frame={"unreachableUrl": DOCS})
+    b.empty("main")
+    assert b.closed() == []
+    assert b.told("Page.navigate")[0]["params"]["url"] == f"http://127.0.0.1:{PORT}/"
+
+
+@pytest.mark.parametrize(
+    ("wanted", "stopped", "asked"),
+    [
+        ("http://a.example/x", "https://a.example/x", "http://a.example/x"),
+        ("http://a.example/x", "https://b.example/", "https://b.example/"),
+        ("https://a.example/", "https://a.example/", "https://a.example/"),
+    ],
+)
+def test_the_address_is_the_links_own(wanted: str, stopped: str, asked: str) -> None:
+    """Chromium tries https first for an http link."""
+    b = Browser().t3()
+    b.event("Page.frameStartedNavigating", "s-main", frameId="x", url="http://f/")
+    b.event("Page.frameStartedNavigating", "s-main", frameId="main", url=wanted)
+    b.ask(stopped)
+    b.answer("open")
+    assert b.shown == [asked]
+
+
 def test_a_page_cannot_answer_for_the_user() -> None:
     b = Browser().t3()
     b.request("main", DOCS)
@@ -187,7 +228,7 @@ def test_one_question_at_a_time(clock: list[float]) -> None:
     b.ask()
     b.request("main", "https://example.com/")
     assert len(b.told("Target.createTarget")) == 1
-    assert len(b.told("Fetch.failRequest")) == 2
+    assert len(b.told("Fetch.fulfillRequest")) == 2
     b.event("Target.detachedFromTarget", sessionId="s-question")  # closed
     b.answer("open")  # too late
     assert b.shown == []
@@ -223,7 +264,8 @@ def test_frames_and_odd_addresses_are_refused_without_a_question() -> None:
     b.request("main", DOCS, frame="inside")
     for url in (f"http://127.0.0.1:{PORT}0/ x", "ftp://example.com/", 'http://a/"b'):
         b.request("main", url)
-    assert len(b.told("Fetch.failRequest")) == 4
+    assert len(b.told("Fetch.failRequest")) == 1
+    assert len(b.told("Fetch.fulfillRequest")) == 3
     assert not b.told("Target.createTarget")
     b.request("main", f"http://127.0.0.1:{PORT}@example.com/")  # not the server
     assert len(b.told("Target.createTarget")) == 1
@@ -319,7 +361,7 @@ def test_serve_speaks_the_pipes_framing(tmp_path: Path) -> None:
 def test_open_outside_passes_one_argument(tmp_path: Path) -> None:
     out = tmp_path / "out"
     program = tmp_path / "open"
-    script = f'printf "%s|" "$#" "$@" > {out}.new; mv {out}.new {out}'
+    script = f'printf "%s|" "$PWD" "$#" "$@" > {out}.new; mv {out}.new {out}'
     program.write_text(f"#!/bin/sh\n{script}\n")
     program.chmod(0o755)
     t3_links.open_outside([str(program), "first"], "https://a/$(id)&b;c")
@@ -327,5 +369,5 @@ def test_open_outside_passes_one_argument(tmp_path: Path) -> None:
         if out.exists():
             break
         threading.Event().wait(0.05)
-    assert out.read_text() == "2|first|https://a/$(id)&b;c|"
+    assert out.read_text() == "/|2|first|https://a/$(id)&b;c|"
     t3_links.open_outside([str(tmp_path / "absent")], "https://a/")  # no error

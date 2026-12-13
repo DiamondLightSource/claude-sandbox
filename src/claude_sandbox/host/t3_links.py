@@ -46,6 +46,7 @@ body { font: 15px system-ui, sans-serif; margin: 24px; color-scheme: light dark 
   overflow-y: auto; border: 1px solid #888; padding: 8px }
 #warning { color: #c33; font-weight: bold }
 button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0 }
+button:disabled { pointer-events: none } /* so that the page sees the press */
 </style>
 <h3>Open this in your normal browser?</h3>
 <p>A page in T3 Code's window asks to open <b>%(host)s</b>:</p>
@@ -57,6 +58,9 @@ internal network, and has your logins.</p>
 <script>
 var answer = new Promise(function (done) {
   var open = document.getElementById("open"), since = 0;
+  ["pointerdown", "keydown"].forEach(function (type) {
+    addEventListener(type, function () { if (open.disabled) since = 0; }, true);
+  });
   setInterval(function () {
     if (!document.hasFocus() || document.hidden) since = 0;
     else since = since || performance.now();
@@ -115,7 +119,7 @@ def opener(
     which: Callable[..., str | None] = shutil.which,
 ) -> list[str] | None:
     """The command that opens an address in the user's normal browser, which is
-    the Windows one under WSL. None of these goes through a shell."""
+    the Windows one under WSL. Each is given the address as one argument."""
     if wsl and (rundll := which("rundll32.exe", path=env.get("PATH"))):
         return [rundll, "url.dll,FileProtocolHandler"]
     xdg = which("xdg-open", path=env.get("PATH"))
@@ -124,7 +128,8 @@ def opener(
 
 def open_outside(command: list[str], url: str) -> None:
     """Run ``command`` on ``url`` in a session of its own, so that closing T3
-    Code's window does not end the user's browser."""
+    Code's window does not end the user's browser. Not in the project: an older
+    xdg-open, a shell script, can take ``*`` in an address for file names."""
     with contextlib.suppress(OSError):
         child = subprocess.Popen(
             [*command, url],
@@ -132,6 +137,7 @@ def open_outside(command: list[str], url: str) -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
+            cwd="/",
         )
         threading.Thread(target=child.wait, daemon=True).start()
 
@@ -154,6 +160,8 @@ class Links:
         self._next = 0
         self._replies: dict[int, Reply] = {}
         self._targets: dict[str, str] = {}  # session: its target
+        self._main = ""  # the first session: T3 Code's own window
+        self._wanted: dict[str, str] = {}  # session: where its page set off for
         self._link = ""  # what the open question is about, if there is one
         self._question = ""  # its target
         self._gone = ""  # the target that closed last
@@ -195,6 +203,9 @@ class Links:
                 self._detached(params["sessionId"])
             case "Fetch.requestPaused":
                 self._requested(session, params)
+            case "Page.frameStartedNavigating":
+                if params["frameId"] == self._targets.get(session):
+                    self._wanted[session] = params["url"]
             case "Page.frameNavigated":
                 self._navigated(session, params["frame"])
             case "Page.loadEventFired":
@@ -205,6 +216,7 @@ class Links:
 
     def _attached(self, session: str, target: Message) -> None:
         self._targets[session] = target["targetId"]
+        self._main = self._main or session
         pages = {"urlPattern": "*", "resourceType": "Document"}
         self.call("Fetch.enable", session, patterns=[pages])
         self.call("Page.enable", session)
@@ -227,6 +239,7 @@ class Links:
     def _detached(self, session: str) -> None:
         self._gone = target = self._targets.pop(session, "")
         self._empty.pop(session, None)
+        self._wanted.pop(session, None)
         self._ready.discard(target)
         if target and target == self._question:
             self._question = self._link = ""
@@ -239,15 +252,17 @@ class Links:
         if url.startswith(f"{self.site}/"):
             self.call("Fetch.continueRequest", session, requestId=request)
             return
-        self.call(
-            "Fetch.failRequest", session, requestId=request, errorReason="Aborted"
-        )
         # A frame in the page is not a link. The page's own frame has the
         # target's number.
         if params.get("frameId") != self._targets.get(session):
+            self.call(
+                "Fetch.failRequest", session, requestId=request, errorReason="Aborted"
+            )
             return
-        self._close_if_empty(session)  # opened for the link alone
-        self._ask(url)
+        # "No content" leaves the page as it is. After a failure, Chromium would
+        # try http where it had made https of it, and then show an error page.
+        self.call("Fetch.fulfillRequest", session, requestId=request, responseCode=204)
+        self._link_from(session, url)
 
     def _navigated(self, session: str, frame: Message) -> None:
         """A link opened with Ctrl, Shift or the middle button: Chromium starts
@@ -256,11 +271,19 @@ class Links:
         url = str(frame.get("unreachableUrl") or "")
         if frame.get("parentId") or not url or url.startswith(f"{self.site}/"):
             return
-        self._close_if_empty(session)
+        self._link_from(session, url)
+
+    def _link_from(self, session: str, url: str) -> None:
+        wanted = self._wanted.pop(session, "")
+        if url == "https" + wanted.removeprefix("http"):
+            url = wanted  # an internal site may have no https
+        self._close_if_empty(session)  # opened for the link alone
         self._ask(url)
 
     def _close(self, session: str) -> None:
-        if target := self._targets.get(session):
+        if session == self._main:  # on an error page, after all
+            self.call("Page.navigate", session, url=f"{self.site}/")
+        elif target := self._targets.get(session):
             self.call("Target.closeTarget", targetId=target)
 
     def _ask(self, url: str) -> None:
