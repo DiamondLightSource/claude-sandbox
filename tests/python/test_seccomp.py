@@ -54,6 +54,15 @@ def test_sockets_the_filter_cannot_inspect_are_refused(arch: int) -> None:
     assert verdict(arch, 0) == ALLOW
 
 
+@pytest.mark.parametrize(
+    ("arch", "first"), [(X86_64, 248), (I386, 286), (ARM64, 217), (ARM, 309)]
+)
+def test_the_kernels_keys_are_refused(arch: int, first: int) -> None:
+    # add_key, request_key and keyctl, and not the calls beside them.
+    answers = [verdict(arch, n) for n in range(first - 1, first + 3)]
+    assert answers == [ALLOW, NO_SYSCALL, NO_SYSCALL, NO_SYSCALL]
+
+
 def test_other_abis() -> None:
     assert verdict(I386, 102) == verdict(ARM, 102) == NO_SYSCALL  # socketcall
     assert verdict(X86_64, 102) == ALLOW  # getuid there

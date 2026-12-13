@@ -1,4 +1,5 @@
-"""The jail's seccomp filter: which kinds of socket a session may create.
+"""The jail's seccomp filter: which kinds of socket a session may create, and
+no access to the kernel's keys.
 
 The egress jail (``jail.py``) is a network namespace and a routing table, so
 it only governs IP. Some socket families go elsewhere. The one that matters
@@ -14,6 +15,10 @@ filter cannot see the family they ask for:
   fall back to ordinary I/O;
 - 32-bit ``socketcall``, whose arguments are in memory, and the x32 ABI. A
   32-bit x86 program has no fallback, so it gets no sockets at all (ADR 31).
+
+The calls on keys (``add_key``, ``request_key``, ``keyctl``) give ENOSYS too.
+Keys belong to the user, not to a namespace, and may be Kerberos tickets. The
+jail hides ``/proc/keys``, but a sandbox started inside it has its own /proc.
 
 bwrap loads it (``--seccomp``) after its own set-up, for its PID 1 and every
 process of the session, and does not start without it. It adds to the
@@ -41,10 +46,10 @@ IO_URING_SETUP = 425  # the same on every architecture
 # AUDIT_ARCH: ((socket, socketpair), system calls refused outright, where x32
 # starts). Both of the first take the family as their first argument.
 ARCHES: dict[int, tuple[tuple[int, ...], tuple[int, ...], int]] = {
-    0xC000003E: ((41, 53), (IO_URING_SETUP,), X32_BIT),  # x86-64
-    0x40000003: ((359, 360), (IO_URING_SETUP, 102), 0),  # i386
-    0xC00000B7: ((198, 199), (IO_URING_SETUP,), 0),  # arm64
-    0x40000028: ((281, 288), (IO_URING_SETUP, 102), 0),  # 32-bit arm
+    0xC000003E: ((41, 53), (IO_URING_SETUP, 248, 249, 250), X32_BIT),  # x86-64
+    0x40000003: ((359, 360), (IO_URING_SETUP, 102, 286, 287, 288), 0),  # i386
+    0xC00000B7: ((198, 199), (IO_URING_SETUP, 217, 218, 219), 0),  # arm64
+    0x40000028: ((281, 288), (IO_URING_SETUP, 102, 309, 310, 311), 0),  # 32-bit arm
 }
 
 Instruction = tuple[int, int, int, int]

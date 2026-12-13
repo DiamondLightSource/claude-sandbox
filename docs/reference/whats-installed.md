@@ -32,6 +32,7 @@ into your own devcontainer.
 | `/etc/codex/managed_config.toml` | Disables Codex startup update checks; an administrator-owned file is left unchanged with a warning |
 | `/etc/t3code/policy.json` | With `WITH_T3=1` only, as in the published image: turns T3 Code's remote access off and allows only the wrapped Claude; an administrator-owned file is left unchanged with a warning |
 | `/usr/libexec/claude-sandbox/t3-policies/` | With `WITH_T3=1` only: the same policy for each set of agents that [`t3-agent`](configuration.md) can name. T3 Code's jail mounts the matching one over `/etc/t3code/policy.json` |
+| `/usr/libexec/claude-sandbox/t3-passwd` | With `WITH_T3=1` only: the accounts inside T3 Code's jail when Codex is on, with `root` as uid 1000. The jail mounts it over `/etc/passwd` |
 | `/etc/claude-sandbox.conf` | [Sandbox configuration](configuration.md) |
 
 The installer adds `passt` (providing `pasta`) for the network jail. Custom

@@ -43,12 +43,14 @@ echo "ran as $(id -u) $(id -un)"
 /usr/libexec/claude-sandbox/codex-dist/bin/codex sandbox \
     -c 'sandbox_mode="workspace-write"' -- bash -c '
     touch inner && echo "wrote the project"
-    touch ~/.codex/inner ~/.claude/inner 2>/dev/null || echo "kept out of the logins"
+    touch ~/.codex/inner 2>/dev/null || echo "kept out of Codex"
+    touch ~/.claude/inner 2>/dev/null || echo "kept out of Claude"
     (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null || echo "no network"'
 PROBE
 said="$(timeout 60 claude-sandbox verify --agent t3 < /dev/null | tr -d '\r')"
 cp -p /tmp/battery "$battery"
-for line in "ran as 1000 root" "wrote the project" "kept out of the logins" "no network"; do
+for line in "ran as 1000 root" "wrote the project" "kept out of Codex" \
+    "kept out of Claude" "no network"; do
     grep -qx "$line" <<<"$said" || fail "Codex's sandbox: no '$line' in: $said"
 done
 pass "Codex's own sandbox runs in T3 Code's jail"
