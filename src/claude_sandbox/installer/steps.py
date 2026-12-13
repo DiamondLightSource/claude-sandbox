@@ -13,12 +13,13 @@ import json
 import os
 import stat
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 from pathlib import Path
 from typing import cast
 
-from ..profiles import LIBEXEC
+from ..profiles import LIBEXEC, PROFILES, T3_POLICIES, T3_POLICY, t3_policy_for
 from ..tools import output
 from .actions import (
     Action,
@@ -47,7 +48,6 @@ CODEX_DIST = f"{LIBEXEC}/codex-dist"
 CODEX_REAL = f"{CODEX_DIST}/bin/codex"
 PI_DIST = f"{LIBEXEC}/pi-dist"
 T3_DIST = f"{LIBEXEC}/t3-dist"
-T3_POLICY = "/etc/t3code/policy.json"
 # The policy's organization: marks the file as this installer's.
 T3_POLICY_OWNER = "claude-sandbox"
 CODEX_MARKER = "# Managed by claude-sandbox — do not edit by hand."
@@ -473,10 +473,19 @@ def plan_codex_managed(layout: Layout, options: Options) -> list[Action]:
 
 def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
     """T3 Code's managed policy: no remote access, only Claude, and Claude
-    only through the shadow. An administrator's own policy is left alone,
-    with a warning, since it may be stricter."""
+    only through the shadow. Beside it, root-owned, the copies that also allow
+    the agents the conf names (``t3-agent``), which the jail binds over it. An
+    administrator's own policy is left alone, with a warning, since it may be
+    stricter."""
     if not wants_t3(layout, options):
         return []
+    body = _source(layout, f"{_SCRIPTS}/t3-policy.json")
+    actions = _makedirs(layout.system(T3_POLICIES))
+    agents = PROFILES["t3"].optional
+    for count in range(len(agents) + 1):
+        for names in combinations(agents, count):
+            path = layout.system(t3_policy_for(names))
+            actions += _place(path, t3_policy(body, names), 0o644, layout.owner)
     dest = layout.system(T3_POLICY)
     if os.path.lexists(dest):
         try:
@@ -484,16 +493,28 @@ def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
         except ValueError:
             policy = None
         if policy is None or policy.get("organization") != T3_POLICY_OWNER:
-            return [
-                Warn(
-                    f"claude-sandbox: WARNING — {dest} exists and was not written"
-                    " by us; left unchanged.\nCheck it against"
-                    f" {_SCRIPTS}/t3-policy.json: T3 Code's remote access is off"
-                    " only if your policy turns it off."
-                )
-            ]
-    body = _source(layout, f"{_SCRIPTS}/t3-policy.json")
-    return _makedirs(dest.parent) + _place(dest, body, 0o644, layout.owner)
+            warning = Warn(
+                f"claude-sandbox: WARNING — {dest} exists and was not written"
+                " by us; left unchanged.\nCheck it against"
+                f" {_SCRIPTS}/t3-policy.json: T3 Code's remote access is off"
+                " only if your policy turns it off."
+            )
+            return [*actions, warning]
+    return actions + _makedirs(dest.parent) + _place(dest, body, 0o644, layout.owner)
+
+
+def t3_policy(body: bytes, names: Sequence[str]) -> bytes:
+    """``body`` with the agents in ``names`` allowed too, each only as the
+    sandbox's own command. As it is for none."""
+    if not names:
+        return body
+    policy = json.loads(body)
+    providers = policy["limits"]["providers"]
+    for name in names:
+        providers["allowedDrivers"].append(name)
+        command = f"/usr/local/bin/{name}"
+        providers["instances"][name] = {"locked": True, "binaryPath": command}
+    return (json.dumps(policy, indent=2) + "\n").encode()
 
 
 def plan_statusline(layout: Layout, options: Options) -> list[Action]:

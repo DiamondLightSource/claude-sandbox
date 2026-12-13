@@ -47,7 +47,8 @@ not laxer.** Each session binds only its own agent's config, so a
 `.claude` appearing inside a codex session (or a `.codex` inside a
 claude one) is a cross-agent credential leak and FAILS here. A `t3` session
 holds `.claude` as well as `.t3`, because T3 Code starts Claude in its own
-jail. The
+jail. It holds `.codex` or `.pi` too only if the user put `t3-agent = codex`
+or `pi` in the conf, which the jail has as `CLAUDE_SANDBOX_T3_AGENTS`. The
 battery reads `IS_SANDBOX_AGENT` (set by the shadow) to know whose
 session it is, defaulting to `claude` when unset. In a codex session
 `.codex/packages` is additionally tmpfs-masked — the vendor unpacks
@@ -315,7 +316,8 @@ tmpfs is empty. Check 03 cannot cover it — 03 inspects only `$HOME`'s top
 level, where `.codex` is legitimately allow-listed, so the writable tree
 one level down would pass unnoticed.
 
-Claude sessions have nothing to assert here and PASS with a note, so the
+T3 Code's jail is checked too when the user gave it Codex. Claude sessions
+have nothing to assert here and PASS with a note, so the
 check count stays constant across agents.
 
 ### Check 22 — entry-point names guarded ahead of the shadow

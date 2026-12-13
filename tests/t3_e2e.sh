@@ -13,6 +13,18 @@ pass "the battery in T3 Code's jail"
 # This container's /proc has no masks, so every agent's jail must bring them.
 claude-sandbox verify --agent claude || fail "the battery in Claude's jail here"
 pass "the battery in Claude's jail, in the same container"
+# The other agents' folders only join on request.
+CLAUDE_SANDBOX_T3_AGENTS="codex pi" claude-sandbox verify --agent t3 \
+    || fail "the battery in T3 Code's jail with Codex and Pi"
+pass "the battery in T3 Code's jail with Codex and Pi"
+# Nor does T3 Code know of them before: it would write commit messages with an
+# agent that cannot start.
+allowed() { t3 policy show | sed -n '/"allowedDrivers"/,/]/p' | tr -d '[:space:]'; }
+[ "$(allowed)" = '"allowedDrivers":["claudeAgent"],' ] || fail "the policy: $(allowed)"
+export CLAUDE_SANDBOX_T3_AGENTS=codex
+[ "$(allowed)" = '"allowedDrivers":["claudeAgent","codex"],' ] \
+    || fail "the policy with Codex: $(allowed)"
+pass "T3 Code's policy allows the agents that are on"
 
 log="$(mktemp)"
 # Its own session, so that stopping it stops all of it. The server exits when
@@ -30,7 +42,16 @@ for _ in $(seq 60); do
         grep -q 'cannot use 127.0.0.1:3775' "$log.second" \
             || { cat "$log.second"; fail "the second server gave another reason"; }
         pass "a second server on the port is refused"
-        exit 0
+        # T3 asks each agent for its version: Codex is on here.
+        for _ in $(seq 30); do
+            if grep -Eqs '"version": *"[0-9]' "$HOME/.t3/caches/codex.json"; then
+                pass "T3 Code starts Codex when it is on"
+                exit 0
+            fi
+            sleep 1
+        done
+        cat "$HOME/.t3/caches/codex.json" || true
+        fail "T3 Code did not start Codex"
     fi
     sleep 1
 done

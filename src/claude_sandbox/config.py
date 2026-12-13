@@ -34,6 +34,7 @@ ALLOW_DEVICES = "CLAUDE_SANDBOX_ALLOW_DEVICES"
 ALLOW_WRITE = "CLAUDE_SANDBOX_ALLOW_WRITE"
 ALLOW_IP = "CLAUDE_SANDBOX_ALLOW_IP"
 PASS_ENV = "CLAUDE_SANDBOX_PASS_ENV"
+T3_AGENTS = "CLAUDE_SANDBOX_T3_AGENTS"
 
 # Keys whose value fills the variable only when it is unset or empty, and
 # the value a bare key (no `= value`) stands for. `no-forge` takes no value:
@@ -63,6 +64,9 @@ _LISTS: Mapping[str, str] = {
     # Device IPs the jail keeps reachable past the RFC1918 blackhole.
     "allow-ip": ALLOW_IP,
     "pass-env": PASS_ENV,
+    # Agents T3 Code may start besides Claude. Each one's login is then
+    # readable by all the others in that jail.
+    "t3-agent": T3_AGENTS,
 }
 
 # ASCII whitespace only, on every host. Not str.strip(), which also strips
@@ -121,6 +125,7 @@ class Config:
     allow_write: str = ""
     allow_ip: str = ""
     pass_env: str = ""
+    t3_agents: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Config":
@@ -136,6 +141,7 @@ class Config:
             allow_write=env.get(ALLOW_WRITE, ""),
             allow_ip=env.get(ALLOW_IP, ""),
             pass_env=env.get(PASS_ENV, ""),
+            t3_agents=env.get(T3_AGENTS, ""),
         )
 
 

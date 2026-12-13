@@ -15,6 +15,7 @@ import os
 import re
 import stat
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 
 from .config import Config, lines, words
 from .errors import SandboxError
@@ -22,9 +23,11 @@ from .profiles import (
     LIBEXEC,
     SHARED_SKILLS_REL,
     SHIPPED_SKILLS_DIR,
+    T3_POLICY,
     AgentProfile,
     agent_exec_argv,
     filter_chrome_args,
+    t3_policy_for,
 )
 
 GITCONFIG_PATH = "/etc/claude-gitconfig"
@@ -143,6 +146,13 @@ class Probe:
         resolved = os.path.realpath(path)
         os.stat(resolved)
         return resolved
+
+    def same(self, a: str, b: str) -> bool:
+        """Whether both are files with the same content."""
+        try:
+            return Path(a).read_bytes() == Path(b).read_bytes()
+        except OSError:
+            return False
 
     def glob(self, pattern: str) -> list[str]:
         # Code-point order on every host, whatever the locale.
@@ -357,7 +367,8 @@ def bwrap_build(
     for skill_dir in probe.glob(_glob.escape(shipped_skills_dir) + "/*/"):
         skill_dir = skill_dir.removesuffix("/")
         name = skill_dir.rpartition("/")[2]
-        argv += ["--ro-bind", skill_dir, f"{home}/{profile.skills_rel}/{name}"]
+        for rel in (profile.skills_rel, *profile.more_skills):
+            argv += ["--ro-bind", skill_dir, f"{home}/{rel}/{name}"]
     # $HOME/.local/share bulk-bound for host XDG data dirs (helm plugins,
     # krew, uv Python, etc.). Two sub-dirs stay ephemeral via tmpfs:
     #   applications/  Claude Code writes a .desktop URL handler here;
@@ -390,6 +401,10 @@ def bwrap_build(
     # Agents this one starts (profile.nested), read-only for the same reason.
     for real, rel in profile.nested:
         argv += ["--ro-bind", real, f"{home}/{rel}"]
+
+    # An administrator's own policy stays: it may allow less.
+    if profile.policy and probe.same(T3_POLICY, t3_policy_for(())):
+        argv += ["--ro-bind", profile.policy, T3_POLICY]
 
     if workspace and probe.is_dir(workspace):
         argv += ["--bind", workspace, workspace]

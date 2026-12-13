@@ -11,8 +11,9 @@ Standard library only: this module is on the launch path (ADR 26).
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from .config import T3_AGENTS
 from .errors import SandboxError
 
 LIBEXEC = "/usr/libexec/claude-sandbox"
@@ -40,6 +41,18 @@ SHARED_SKILLS_REL = ".agents/skills"
 VERIFY_BATTERY = f"{LIBEXEC}/verify-sandbox-battery.sh"
 
 
+# T3 Code's managed policy, where it looks for it, and the installer's copies:
+# one per set of agents, since T3 uses any agent its policy allows, for such
+# things as commit messages, whether or not that agent can start.
+T3_POLICY = "/etc/t3code/policy.json"
+T3_POLICIES = f"{LIBEXEC}/t3-policies"
+
+
+def t3_policy_for(names: Iterable[str]) -> str:
+    """The copy that allows Claude and the agents in ``names``."""
+    return f"{T3_POLICIES}/{'-'.join(('claude', *names))}.json"
+
+
 @dataclass(frozen=True, slots=True)
 class AgentProfile:
     """One agent's knobs. ``$HOME``-relative paths carry no leading slash."""
@@ -63,6 +76,12 @@ class AgentProfile:
     # Other agents this one starts inside its own jail: (real binary, path
     # under $HOME), each bound read-only where the recursion guard execs it.
     nested: tuple[tuple[str, str], ...] = ()
+    # Agents it may also start once the user names them (``with_agents``).
+    optional: tuple[str, ...] = ()
+    # Skills dirs of those agents, beside its own.
+    more_skills: tuple[str, ...] = ()
+    # A file bound over T3_POLICY, unless an administrator wrote that one.
+    policy: str = ""
     # A server: the loopback port it listens on unless --port says otherwise,
     # relayed to the outer loopback for its client (0: not a server).
     serve_port: int = 0
@@ -181,6 +200,7 @@ PROFILES: Mapping[str, AgentProfile] = {
         tmpdir="/var/tmp/t3-agent",
         tmpdir_env=("TMPDIR", "CLAUDE_CODE_TMPDIR"),
         nested=((f"{LIBEXEC}/claude", ".local/bin/claude"),),
+        optional=("codex", "pi"),
         serve_port=3773,
         # It finds itself and what it starts by PID, and exits if it cannot.
         # A container whose /proc is masked cannot have one (use-t3-code.md).
@@ -207,6 +227,38 @@ def detect_agent(argv0: str, override: str = "") -> str:
         )
     base = argv0.rpartition("/")[2]
     return base if base in PROFILES else "claude"
+
+
+def with_agents(
+    profiles: Mapping[str, AgentProfile], profile: AgentProfile, names: Sequence[str]
+) -> AgentProfile:
+    """``profile`` with the folders, masks and environment of the optional
+    agents in ``names``, so that it can start them in its own jail.
+
+    Only on request: everything in one jail can read every login in it.
+    """
+    if not profile.optional or not names:
+        return profile
+    if unknown := [name for name in names if name not in profile.optional]:
+        raise SandboxError(
+            f"claude-sandbox: t3-agent = {unknown[0]}: {profile.label} can be given"
+            f" {' and '.join(profile.optional)}; it always has Claude."
+        )
+    # In the profile's order, each once, however the user wrote them.
+    chosen = [profiles[name] for name in profile.optional if name in names]
+    return replace(
+        profile,
+        home_dirs=(*profile.home_dirs, *(d for p in chosen for d in p.home_dirs)),
+        home_files=(*profile.home_files, *(f for p in chosen for f in p.home_files)),
+        home_tmpfs=(*profile.home_tmpfs, *(t for p in chosen for t in p.home_tmpfs)),
+        more_skills=tuple(p.skills_rel for p in chosen),
+        policy=t3_policy_for(p.name for p in chosen),
+        setenv=(
+            *profile.setenv,
+            *(pair for p in chosen for pair in p.setenv),
+            (T3_AGENTS, " ".join(p.name for p in chosen)),
+        ),
+    )
 
 
 def serving_port(profile: AgentProfile, args: Sequence[str]) -> int:

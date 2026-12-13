@@ -46,7 +46,9 @@ the per-agent `--setenv` list. See {ref}`ADR 18 <adr-multi-agent-shadow>`.
   silently — a hardening fix lands in one and quietly not the other.
 - Binding `~/.claude` into a codex session or `~/.codex` into a
   claude one. Each agent sees only its own credentials; that
-  separation is the point. The ONE deliberate cross-agent path is
+  separation is the point. The user can lift it for T3 Code's jail only,
+  per agent, with `t3-agent` (`profiles.with_agents`); never by default.
+  The ONE path shared without asking is
   `~/.agents/skills` (ADR 25, #52), rw in every session. Refuse widening
   it to all of `~/.agents` (Codex already reads `~/.agents/plugins`;
   contents are third-party-defined), putting shipped-skill ro binds
