@@ -104,6 +104,9 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 
 - T3 Code hides an agent that is off. In its terminal, `codex` and `pi` then
   refuse, with the line to add.
+- With Codex on, T3 Code also uses it for thread titles and commit messages, in
+  Claude's threads too. **Text generation model** in its settings changes that;
+  source control has a setting of its own.
 - Pi is also off in T3 Code's own settings: turn it on under **Settings →
   Providers**.
 - Leave Codex on **Full access**, T3 Code's default. In the other modes Codex
