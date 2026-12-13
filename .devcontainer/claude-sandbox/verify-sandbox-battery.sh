@@ -478,7 +478,7 @@ fi
 # refusal must be EAFNOSUPPORT and the allowed families must still work.
 check_23() {
     EXTRA_DETAIL="$(/usr/libexec/claude-sandbox/venv/bin/python -I - 2>&1 <<'PY'
-import ctypes, errno, socket, sys
+import ctypes, errno, os, socket, sys
 for family in (1, 2, 16):
     socket.socket(family, socket.SOCK_DGRAM).close()
 for family in (17, 38, 40):  # packet, kernel crypto, vsock
@@ -494,6 +494,13 @@ for family in (17, 38, 40):  # packet, kernel crypto, vsock
 libc = ctypes.CDLL(None, use_errno=True)
 if libc.syscall(425, 1, None) != -1 or ctypes.get_errno() != errno.ENOSYS:
     sys.exit("io_uring_setup is allowed")
+# The same filter refuses the kernel's keys. KEYCTL_GET_KEYRING_ID of the
+# session keyring, without making one: it changes nothing where it is allowed.
+keyctl = {"x86_64": 250, "aarch64": 219}.get(os.uname().machine)
+if keyctl and (
+    libc.syscall(keyctl, 0, -3, 0) != -1 or ctypes.get_errno() != errno.ENOSYS
+):
+    sys.exit("keyctl is allowed")
 PY
 )"
 }

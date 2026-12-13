@@ -285,7 +285,7 @@ suites. Don't port those to Python, and don't grow sandbox logic in them.
 - A bind or environment variable added to the bwrap argv anywhere but
   `bwrap.py`.
 - Loosening the socket filter (`seccomp.py`, ADR 31): another address
-  family, `io_uring_setup`, 32-bit `socketcall`, or a launch without
+  family, the kernel's key calls (`keyctl` and others), `io_uring_setup`, 32-bit `socketcall`, or a launch without
   `--seccomp`. The last two can make any socket, `AF_VSOCK` included.
 - Spreading the audit core (`bwrap.py`, `jail.py`, `seccomp.py`,
   `shadow.py`) across more modules or helpers — the `bf65407` failure mode. Profiles, config,

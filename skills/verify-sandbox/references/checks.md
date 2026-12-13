@@ -353,6 +353,9 @@ none of them.
 It also makes one bad `io_uring_setup` call, which the filter must answer
 with `ENOSYS`: a ring can create sockets without `socket(2)`.
 
+It also calls `keyctl`, which must give `ENOSYS`: the kernel's keys belong to
+the user, not to a namespace.
+
 ### Check 24 — no TCP or UDP reaches listeners outside the jail
 
 Checks 19-20 read the routing table. Here `claude-sandbox verify` opens
