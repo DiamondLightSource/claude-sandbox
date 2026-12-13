@@ -388,6 +388,12 @@ def test_each_set_of_agents_has_its_policy(tmp_path: Path) -> None:
             assert providers["instances"][name] == want
         rest = json.loads(base)
         del rest["limits"]["providers"]
+        # Codex cannot run commands in Auto here, and the default is for all.
+        auto = rest["settings"].pop("defaultRuntimeMode")
+        assert auto == {"value": "auto", "locked": False}
+        assert policy["settings"].pop("defaultRuntimeMode", None) == (
+            None if "codex" in names else auto
+        )
         assert policy == rest  # nothing else is loosened
 
 

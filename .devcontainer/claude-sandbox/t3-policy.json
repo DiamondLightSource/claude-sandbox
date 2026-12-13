@@ -3,7 +3,8 @@
   "organization": "claude-sandbox",
   "supportUrl": "https://diamondlightsource.github.io/claude-sandbox/how-to/use-t3-code.html",
   "settings": {
-    "enableAgentBrowserAccess": { "value": false, "locked": true }
+    "enableAgentBrowserAccess": { "value": false, "locked": true },
+    "defaultRuntimeMode": { "value": "auto", "locked": false }
   },
   "limits": {
     "clients": ["local-browser"],

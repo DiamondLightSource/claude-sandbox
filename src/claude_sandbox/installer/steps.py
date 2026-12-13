@@ -509,6 +509,10 @@ def t3_policy(body: bytes, names: Sequence[str]) -> bytes:
     if not names:
         return body
     policy = json.loads(body)
+    if "codex" in names:
+        # One default for every agent: in Auto, Codex puts each command in a
+        # sandbox of its own, which cannot start in this one.
+        del policy["settings"]["defaultRuntimeMode"]
     providers = policy["limits"]["providers"]
     for name in names:
         providers["allowedDrivers"].append(name)
