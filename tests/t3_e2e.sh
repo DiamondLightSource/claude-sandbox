@@ -27,9 +27,31 @@ export CLAUDE_SANDBOX_T3_AGENTS=codex
 pass "T3 Code's policy allows the agents that are on"
 # T3 Code checks the setting's name and value when it reads the policy.
 default() { t3 policy show | sed -n 's/.*defaultRuntimeMode = "\([a-z-]*\)".*/\1/p'; }
-[ "$(default)" = "" ] || fail "with Codex the default is $(default)"
-[ "$(CLAUDE_SANDBOX_T3_AGENTS='' default)" = auto ] || fail "Auto is not the default"
-pass "Auto is the default for new threads, unless Codex is on"
+for agents in '' codex 'codex pi'; do
+    [ "$(CLAUDE_SANDBOX_T3_AGENTS=$agents default)" = auto ] \
+        || fail "with '$agents' the default is not Auto"
+done
+pass "Auto is the default for new threads"
+
+# Codex puts each command in a sandbox of its own, which Auto needs. Through
+# T3 Code's jail: the probe stands in for the battery, the one command that a
+# launch runs in place of the server.
+battery=/usr/libexec/claude-sandbox/verify-sandbox-battery.sh
+cp -p "$battery" /tmp/battery
+cat > "$battery" <<'PROBE'
+echo "ran as $(id -u) $(id -un)"
+/usr/libexec/claude-sandbox/codex-dist/bin/codex sandbox \
+    -c 'sandbox_mode="workspace-write"' -- bash -c '
+    touch inner && echo "wrote the project"
+    touch ~/.codex/inner ~/.claude/inner 2>/dev/null || echo "kept out of the logins"
+    (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null || echo "no network"'
+PROBE
+said="$(timeout 60 claude-sandbox verify --agent t3 < /dev/null | tr -d '\r')"
+cp -p /tmp/battery "$battery"
+for line in "ran as 1000 root" "wrote the project" "kept out of the logins" "no network"; do
+    grep -qx "$line" <<<"$said" || fail "Codex's sandbox: no '$line' in: $said"
+done
+pass "Codex's own sandbox runs in T3 Code's jail"
 
 log="$(mktemp)"
 # Its own session, so that stopping it stops all of it. The server exits when

@@ -19,7 +19,15 @@ from itertools import combinations
 from pathlib import Path
 from typing import cast
 
-from ..profiles import LIBEXEC, PROFILES, T3_POLICIES, T3_POLICY, t3_policy_for
+from ..profiles import (
+    JAIL_PASSWD,
+    JAIL_UID,
+    LIBEXEC,
+    PROFILES,
+    T3_POLICIES,
+    T3_POLICY,
+    t3_policy_for,
+)
 from ..tools import output
 from .actions import (
     Action,
@@ -476,11 +484,19 @@ def plan_t3_policy(layout: Layout, options: Options) -> list[Action]:
     only through the shadow. Beside it, root-owned, the copies that also allow
     the agents the conf names (``t3-agent``), which the jail binds over it. An
     administrator's own policy is left alone, with a warning, since it may be
-    stricter."""
+    stricter. Also the accounts for the jail that Codex joins."""
     if not wants_t3(layout, options):
         return []
     body = _source(layout, f"{_SCRIPTS}/t3-policy.json")
     actions = _makedirs(layout.system(T3_POLICIES))
+    # ssh and others take the home folder from here, not from $HOME.
+    accounts = (
+        f"root:x:{JAIL_UID}:0:root:{layout.user_home}:/bin/bash\n"
+        "nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n"
+    )
+    actions += _place(
+        layout.system(JAIL_PASSWD), accounts.encode(), 0o644, layout.owner
+    )
     agents = PROFILES["t3"].optional
     for count in range(len(agents) + 1):
         for names in combinations(agents, count):
@@ -509,10 +525,6 @@ def t3_policy(body: bytes, names: Sequence[str]) -> bytes:
     if not names:
         return body
     policy = json.loads(body)
-    if "codex" in names:
-        # One default for every agent: in Auto, Codex puts each command in a
-        # sandbox of its own, which cannot start in this one.
-        del policy["settings"]["defaultRuntimeMode"]
     providers = policy["limits"]["providers"]
     for name in names:
         providers["allowedDrivers"].append(name)

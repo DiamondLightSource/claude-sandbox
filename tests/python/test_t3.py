@@ -29,6 +29,7 @@ from claude_sandbox.installer.steps import (
     plan_t3_policy,
 )
 from claude_sandbox.profiles import (
+    JAIL_PASSWD,
     LIBEXEC,
     PROFILES,
     T3_POLICIES,
@@ -63,6 +64,9 @@ class Home(Probe):
     def proc_mounts(self) -> list[str]:
         return ["/proc/keys", "/proc/sys"]
 
+    def is_root(self) -> bool:
+        return True
+
 
 def test_the_jail_holds_claude_and_t3_and_no_other_agent() -> None:
     env = {"HOME": "/h", "PATH": "/usr/local/bin"}
@@ -84,6 +88,10 @@ def test_the_jail_holds_claude_and_t3_and_no_other_agent() -> None:
 
 class Skilled(Home):
     ours = True
+    root = True
+
+    def is_root(self) -> bool:
+        return self.root
 
     def same(self, a: str, b: str) -> bool:
         assert (a, b) == (T3_POLICY, t3_policy_for(()))
@@ -120,6 +128,15 @@ def test_other_agents_join_only_by_name() -> None:
     assert "--setenv CLAUDE_SANDBOX_T3_AGENTS codex pi --" in both
     assert f"--ro-bind {T3_POLICIES}/claude-codex-pi.json {T3_POLICY}" in both
     assert T3_POLICY not in build()
+    # An ordinary user for Codex's own sandbox, and for no one else's sake.
+    ordinary = "--unshare-user --uid 1000 --unshare-pid"
+    for line in (codex, both):
+        assert ordinary in line and f"--ro-bind {JAIL_PASSWD} /etc/passwd" in line
+    for line in (build(), build("pi")):
+        assert "--uid" not in line and "/etc/passwd" not in line
+        assert "--unshare-user-try --unshare-pid" in line
+    probe.root = False  # keeps their own uid
+    assert "--uid" not in build("codex") and "/etc/passwd" not in build("codex")
     probe.ours = False  # an administrator's
     assert T3_POLICY not in build("codex")
     with pytest.raises(SandboxError, match="t3-agent = cursor"):
@@ -375,6 +392,8 @@ def test_each_set_of_agents_has_its_policy(tmp_path: Path) -> None:
         for a in plan_t3_policy(where, options)
         if isinstance(a, Write)
     }
+    accounts = (written.pop(str(where.system(JAIL_PASSWD))) or b"").decode()
+    assert accounts.startswith(f"root:x:1000:0:root:{where.user_home}:")
     base = written.pop(str(where.system(T3_POLICY)))
     assert written[str(where.system(t3_policy_for(())))] == base
     assert len(written) == 4
@@ -388,12 +407,8 @@ def test_each_set_of_agents_has_its_policy(tmp_path: Path) -> None:
             assert providers["instances"][name] == want
         rest = json.loads(base)
         del rest["limits"]["providers"]
-        # Codex cannot run commands in Auto here, and the default is for all.
-        auto = rest["settings"].pop("defaultRuntimeMode")
+        auto = rest["settings"]["defaultRuntimeMode"]
         assert auto == {"value": "auto", "locked": False}
-        assert policy["settings"].pop("defaultRuntimeMode", None) == (
-            None if "codex" in names else auto
-        )
         assert policy == rest  # nothing else is loosened
 
 
