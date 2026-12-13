@@ -58,8 +58,9 @@ claude-sandbox clean --force            # also ends running sessions
 claude-sandbox clean --force --images   # also removes unused sandbox images
 ```
 
-Cleanup also prunes venvs for removed containers. The next launch creates a
-container from the installed package's image version.
+Cleanup also prunes venvs for removed containers. It keeps and lists the volumes
+that hold [T3 Code's threads and worktrees](use-t3-code.md#what-is-kept). The
+next launch creates a container from the installed package's image version.
 
 ## Authentication and persistence
 
