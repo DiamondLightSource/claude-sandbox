@@ -16,7 +16,7 @@ The published image has T3 Code from 5.4.0-beta.1. A launcher uses the image of
 its own version:
 
 ```bash
-uvx claude-sandbox@5.4.0b1 t3
+uvx claude-sandbox@5.4.0b2 t3
 ```
 
 If `CLAUDE_SANDBOX_IMAGE` is set, the launcher uses that image instead, so unset
@@ -39,7 +39,7 @@ claude-sandbox --recreate t3
 In your own devcontainer T3 Code is opt-in:
 
 ```bash
-WITH_T3=1 uvx claude-sandbox@5.4.0b1 install
+WITH_T3=1 uvx claude-sandbox@5.4.0b2 install
 ```
 
 ## Start it
@@ -126,7 +126,7 @@ their own, `claude-sandbox claude`, `codex` and `pi` see only their own.
 New threads start in **Auto**, unless [Codex is on](#codex-and-pi): Claude Code's
 own auto mode approves routine actions, and may ask you about others. T3 Code's
 own default, **Full access**, asks about nothing. The jail is the same in both.
-(5.4.0-beta.1 still starts every thread in Full access.)
+(5.4.0-beta.1 starts every thread in Full access.)
 
 - For one thread, click the mode under the message box or, once the thread has
   started, the model's name and then the mode. Ctrl+Shift+A opens either.
