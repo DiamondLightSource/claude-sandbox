@@ -36,3 +36,6 @@ htmlcov/
 coverage.xml
 # hatch-vcs writes this at build time
 src/claude_sandbox/_version.py
+
+# Local scratch: drafts, prototypes and notes that don't belong in this repo
+/_claude/
