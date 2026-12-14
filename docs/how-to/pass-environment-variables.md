@@ -37,7 +37,7 @@ Unset variables are skipped.
 Every forwarded value is readable by the agent and its tools. Avoid secrets
 and inspect values before allowing them. A variable naming a socket does
 not make that socket safe to expose; see
-[socket access](configure-workspace-scope.md#sockets-grant-access-to-services).
+[socket access](configure-workspace-scope.md#expose-a-unix-socket).
 
 The sandbox rejects overrides for its own environment and loader or shell
 startup hooks, including `PATH`, `HOME`, `IS_SANDBOX`, `LD_*` and

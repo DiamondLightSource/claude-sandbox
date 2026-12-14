@@ -1,101 +1,98 @@
 # Threat model
 
-The sandbox limits what an agent can access when prompt injection or a mistaken
-instruction leads it to run unwanted commands. Claude, Codex and Pi share the
-same isolation layer, whether launched in the published image or a custom
+The sandbox limits what Claude can reach when a mistake, or instructions
+hidden in a file or web page, lead it to run commands you didn't want. The
+other agents claude-sandbox runs, Codex and Pi, get the same sandbox. It
+works the same whether you start Claude with `claude-sandbox` or use a
 devcontainer.
 
 ## What it protects
 
-The wrapper hides host credentials and desktop connections, restricts writable
-paths, and blocks access to internal networks by default. These controls
-address four routes:
+By default the sandbox stops Claude from:
 
 - Reading secrets from environment variables, home directories or token stores.
 - Driving the host IDE or desktop through IPC, runtime or X11 sockets.
-- Escalating privileges through setuid programs, capabilities or terminal input.
-- Reaching internal services and lab devices through the host's network access.
+- Gaining root through setuid programs, capabilities or terminal input.
+- Reaching internal services and lab devices on your network.
 
 [Locked-down defences](../reference/locked-down-defences.md) maps the controls
 to their implementation and verification checks.
 
-The developer is trusted. Directly launching a vendor binary or changing the
-container configuration can bypass the wrapper. Keep the host kernel patched;
-the sandbox does not promise to contain kernel or device-driver exploits.
+You are trusted. Running Claude's own program directly, rather than through
+claude-sandbox, or changing the container's configuration bypasses the
+sandbox. The sandbox cannot contain kernel or driver exploits, so keep the
+host patched.
 
 ## What remains accessible
 
-The agent can read and change its workspace, use its own login credentials
-and any supplied GitHub or GitLab tokens, and reach the internet. Tool caches, shared
-skills and explicitly allowed paths, services and devices are also exposed.
-See [Deliberately exposed](../reference/deliberately-exposed.md) for the path list.
+Claude can read and change its workspace, use its own login and any
+GitHub or GitLab tokens you give it, and reach the internet. Tool caches,
+shared skills and the paths, services and devices you allow are also
+exposed. See [Deliberately exposed](../reference/deliberately-exposed.md)
+for the path list.
 
-A compromised session can alter its writable settings and skills. Shared
-`~/.agents/skills` extends that persistence to other agents and projects using
-the same terminal config. Review those files after an untrusted session.
+A compromised session can change its own settings and skills. Skills in
+`~/.agents/skills` are shared with other agents and projects, so a change
+there carries over to them. Review those files after a session you don't
+trust.
 
 Custom mounts and tools can introduce credentials outside the masked paths.
-In particular, `.local/share` and `.cache` are available to agents; credentials
-stored there are exposed. Audit additions to your container.
+Claude can read `~/.local/share` and `~/.cache`, so don't store
+credentials there. Check anything you add to the container.
 
 ## What a session leaves behind
 
-The sandbox contains the agent while it runs, not the code it leaves behind:
-the venv's packages and scripts, Git hooks, `.git/config`, Makefiles, test
-fixtures and editor tasks. None of it escapes on its own; it runs when you, or
-a tool outside the sandbox, run it later (`uv run`, `pytest`, `make`,
-`git commit`, a VS Code task). Treat it like an unreviewed contribution:
-review a session's changes before running project code outside the sandbox,
-and look in `.git/hooks`, which never appears in a diff.
+The sandbox contains Claude while it runs, not the files it leaves
+behind. Packages in the venv, Git hooks, `.git/config`, Makefiles, test
+fixtures and editor tasks can all run later, outside the sandbox, when you
+run `uv run`, `pytest`, `make`, `git commit` or a VS Code task. Treat a
+session's changes like an unreviewed contribution. Review them before you
+run project code outside the sandbox, and check `.git/hooks`, which never
+shows in a diff.
 
-Keep the project venv after the system directories on PATH, as the published
-image does (`PATH=$PATH:/opt/venv/bin`); a venv first on PATH lets an
-executable the session left there shadow a system command in every outer
-shell. See {ref}`ADR 28 <adr-review-what-a-session-leaves>`.
+If you use a devcontainer, put the project venv after the system
+directories on `PATH`, as `claude-sandbox` does (`PATH=$PATH:/opt/venv/bin`).
+If the venv comes first, a program Claude left there can replace a system
+command in your own terminals. See
+{ref}`ADR 28 <adr-review-what-a-session-leaves>`.
 
-## The irreducible workspace-visibility caveat
+## Keep secrets out of the project
 
-**Keep secrets outside the workspace.** A `.env` file or credential checked
-into the project is readable by the agent. The sandbox cannot hide project
-contents while allowing the agent to work on them.
+A `.env` file or credential in the project is readable by Claude. The
+sandbox cannot hide project contents while allowing Claude to work on them.
 
 Read-only mounts prevent edits, not disclosure. Enabling `--peers` makes
 sibling checkouts readable too, including any secrets they contain.
 
-## PAT hygiene: the soft underbelly
+## GitHub and GitLab tokens
 
-An agent can use a GitHub or GitLab token for anything its permissions allow. The sandbox
-cannot distinguish an intended push from an unwanted one.
+Claude can use a GitHub or GitLab token for anything its permissions
+allow. The sandbox cannot distinguish an intended push from an unwanted
+one.
 
 Use a short-lived token restricted to the project, with only the permissions
 needed. Omit workflow and administrative permissions unless the task requires
-them. The authentication helpers keep tokens out of shell history but do not
+them. The login helpers keep tokens out of shell history but do not
 enforce their scope.
 
-For sessions that need no GitHub or GitLab access, set `no-forge` in the
-sandbox config.
-See [Log in to GitHub or GitLab](../how-to/authenticate-with-forges.md) for token
+If a project needs no GitHub or GitLab access, add `no-forge` to
+`/etc/claude-sandbox.conf`. Edit it from `claude-sandbox shell` or a
+devcontainer terminal. See
+[Log in to GitHub or GitLab](../how-to/authenticate-with-forges.md) for token
 permissions and the no-push setup.
 
 ## The egress jail and the native sandbox
 
-The default jail uses an IPv4-only network namespace. It blocks RFC1918,
-CGNAT (`100.64/10`), connected subnets and link-local addresses, including
-the usual cloud metadata addresses: `169.254.0.0/16` and Azure's
-`168.63.129.16`. The gateway, DNS resolvers and configured `allow-ip`
-destinations remain reachable. The jail does not add these rules on top of
-the routes it inherits: pasta copies the outer network's routes into the
-namespace, including more specific ones (a DHCP route to a metadata
-service, a VPN's internal subnets) that would otherwise win over a
-blackhole. The jail empties its route table, builds exactly the allowlist,
-and reads every table back before the agent starts; anything else refuses
-the launch. Explicit loopback relays expose the
-whole service on their selected port.
+By default the sandbox blocks private and link-local addresses, including
+cloud metadata services, so Claude cannot reach machines on your local
+network. It can still reach the gateway, DNS, and any address you add with
+`allow-ip`. The sandbox checks these rules before Claude starts and
+refuses to launch if they are wrong. A loopback relay opens the whole
+service on its port, not just one endpoint.
 
-Routing governs IP only, so a session may also create no sockets but Unix, IP
-and netlink ones, whether or not the jail is on ({ref}`adr-socket-filter`).
-Packet, CAN, Bluetooth and VM (`AF_VSOCK`) sockets fail with "Address family
-not supported", and 32-bit x86 programs cannot open a socket at all.
+Claude can also open only ordinary network and local sockets, so it
+cannot reach devices over CAN, Bluetooth or raw packets
+({ref}`adr-socket-filter`).
 
 This limits lateral movement to internal hosts and lab devices. It does not
 filter internet domains or prevent uploading readable data to the internet.
@@ -103,19 +100,19 @@ If that is required, apply an egress policy at the container boundary.
 Claude Code's native domain controls are a separate layer; they do not replace
 this sandbox's credential isolation or IP-based lab-device access rules.
 
-The wrapper refuses to launch if `/dev/net/tun`, `pasta`, `unshare` or `ip` is
-missing, and if `socat` or `ss` is missing when loopback relays are configured.
-Setting `CLAUDE_SANDBOX_EGRESS_JAIL=0` disables the network jail and restores
-access through the outer container's network. Ordinary container shells are
-also outside this jail. See [network configuration](../how-to/network-egress-jail.md).
+If the tools it needs are missing, the sandbox refuses to start rather
+than run without these rules. `CLAUDE_SANDBOX_EGRESS_JAIL=0` turns the
+network rules off. `claude-sandbox shell` and devcontainer terminals are not
+restricted. See
+[Allow access to machines and devices](../how-to/network-egress-jail.md).
 
 ## Device access
 
-Device passthrough is off by default. `--device` exposes selected
-hardware to every process in the agent session, including downloaded tools
-and project scripts. Driver vulnerabilities can cross the sandbox boundary;
-Device resource exhaustion and device side effects are not contained. Raw block
-devices can bypass filesystem restrictions.
+No devices are passed in by default. `--device` gives every process in
+Claude's session access to that device, including downloaded tools and
+project scripts. The sandbox does not protect against driver bugs, a device
+being overloaded, or what the device does. A raw disk device gets round the
+file restrictions entirely.
 
 Enable only the devices the workload needs. See
 [Devices](../how-to/use-the-container-image.md#devices).

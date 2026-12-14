@@ -30,9 +30,9 @@ gives you a terminal in the container, outside Claude's sandbox.
 
 Claude can still read and change everything in your project, use the
 internet, and use its own login and any GitHub or GitLab token you give it.
-So keep secrets out of the project folder, and still review what Claude does:
-the sandbox limits the damage it can do, but it doesn't make every action
-safe.
+So keep secrets out of the project folder, and still be aware of what Claude
+does: the sandbox limits the damage it can do, but it doesn't make every
+action safe.
 
 The [threat model](../explanations/threat-model.md) explains what the sandbox
 protects against, and why, in more detail.
