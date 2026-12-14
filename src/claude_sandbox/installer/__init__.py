@@ -22,7 +22,6 @@ from .steps import (
     Layout,
     Options,
     check_shadow,
-    is_mount,
     plan_conf,
     plan_cred_dirs,
     plan_shared_links,
@@ -75,13 +74,15 @@ def container_start(
 ) -> None:
     """What the published image's entrypoint redoes at each start, where the
     runtime mounts are: the shared-config links, the credential directories,
-    and the conf, unless the operator mounted their own over it. Then the
-    warning the image build could not give, if the container has no tun."""
+    and the conf, only when it is missing: an edit made from the container's
+    own shell lasts until the container is recreated, and a conf the operator
+    mounted over it is left alone. Then the warning the image build could not
+    give, if the container has no tun."""
     old = os.umask(0o022)
     try:
         apply(plan_shared_links(layout, options), err)
         apply(plan_cred_dirs(layout, options), err)
-        if not is_mount(str(layout.system(CONF))):
+        if not layout.system(CONF).exists():
             apply(plan_conf(layout, options), err)
     finally:
         os.umask(old)

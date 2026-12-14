@@ -79,10 +79,18 @@ already extended here:
   Refuse: an in-container watchdog that guesses the client is gone (the
   pty stays open, there is nothing to watch); counting processes instead
   of sessions (a leaked daemon would keep the keeper up forever).
-- **Invariant 4 mapping**: durable user conf = host file ro-mounted at the
-  canonical `/etc/claude-sandbox.conf`; the installer's `--container-start`
-  detects the mount (`steps.is_mount`) and skips re-stamping
-  (`test_installer_units.test_a_mounted_config_is_left_as_it_is`). Conf stays outside the sandbox rw set.
+- **Invariant 4 mapping**: the installer's `--container-start` stamps
+  `/etc/claude-sandbox.conf` only when it is MISSING
+  (`test_installer_units.test_container_start_keeps_an_edited_config`), so
+  an edit from the unsandboxed container shell (`claude-sandbox shell`)
+  persists until `--recreate`, matching a devcontainer's "until rebuild":
+  per-project, reviewed again at each recreate (upgrades recreate, so they
+  still get new shipped defaults). The advanced route is a host file
+  (`~/.config/claude-sandbox.conf`) ro-mounted at the same path into EVERY
+  project container, a baseline that makes `/etc` conf read-only, so use one
+  route or the other. Either way the conf stays read-only to the jail,
+  outside the sandbox rw set. Refuse re-stamping on every start again: it
+  silently discarded in-container edits when the keeper stopped.
 - A git tag publishes `ghcr.io/...:<tag>`. A full release also becomes
   `:latest`, as each build of `main` does; a tag with a `-` in it (alpha,
   beta, rc) does not, so beta images are safe to cut anytime. That is the

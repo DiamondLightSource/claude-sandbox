@@ -2,6 +2,7 @@
 builds, ownership, and failures part-way through a write."""
 
 import errno
+import io
 import os
 import shutil
 from pathlib import Path
@@ -48,6 +49,23 @@ def test_a_mounted_config_is_left_as_it_is(
         " leaving as-is (assumed already shared)."
     )
     assert steps.plan_shared_links(lay, steps.Options("1", image_build=True)) == []
+
+
+def test_container_start_keeps_an_edited_config(tmp_path: Path) -> None:
+    from claude_sandbox.installer import container_start
+
+    repo = Path(__file__).resolve().parents[2]
+    lay = layout(tmp_path, repo)
+    conf = lay.system(steps.CONF)
+    conf.parent.mkdir(parents=True)
+    conf.write_text("allow-ip = 192.0.2.1\n")
+    container_start(lay, steps.Options("1"), io.StringIO())
+    assert conf.read_text() == "allow-ip = 192.0.2.1\n"
+    # A missing conf (a fresh container's) is stamped from the tree.
+    conf.unlink()
+    container_start(lay, steps.Options("1"), io.StringIO())
+    shipped = repo / ".devcontainer/claude-sandbox.conf"
+    assert conf.read_bytes() == shipped.read_bytes()
 
 
 def test_a_missing_source_file_stops_the_install(tmp_path: Path) -> None:

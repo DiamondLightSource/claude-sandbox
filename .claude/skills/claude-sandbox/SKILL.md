@@ -367,8 +367,8 @@ extension. Fix: `--no-chrome` injection in the claude profile
 The shadow reads its config from `/etc/claude-sandbox.conf`
 (`config.CONFIG_PATH`), placed by the installer (`steps.plan_conf`) from
 the clone's `.devcontainer/claude-sandbox.conf` and re-stamped on every
-rebuild via postCreate (and by the image's entrypoint, unless a conf is
-mounted over it). It is NOT read from
+rebuild via postCreate (the image's entrypoint stamps it only when it is
+missing, so in-container edits last until `--recreate`). It is NOT read from
 `$PWD/.devcontainer/claude-sandbox.conf`.
 
 Two reasons, one load-bearing for the threat model:
