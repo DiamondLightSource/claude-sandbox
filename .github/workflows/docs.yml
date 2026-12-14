@@ -1,29 +1,54 @@
-# Build and deploy the Sphinx docs to GitHub Pages.
-# NOTE: In repo Settings -> Pages, the build source must be set to
-# "GitHub Actions" for the deploy job to publish.
+# Build the Sphinx docs, and publish each version to the gh-pages branch
+# (ADR 32). A push to main publishes /main/, a tag publishes /<tag>/, and
+# the newest full release (a tag with no '-') is also copied to the site
+# root, so unversioned links serve it with HTTP 200. Pull requests build
+# with -W and upload the HTML as the "docs" artifact; they never publish.
+# Repo Settings -> Pages must deploy from the gh-pages branch, /(root).
 name: Docs
 
 on:
   push:
     branches:
       - main
+    tags:
+      - "*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: >-
+          Tag to build and publish (backfill). The build uses this workflow's
+          docs/conf.py and docs/requirements.txt, so old tags get the switcher.
+          Leave empty to build the branch the workflow runs on.
+        required: false
+        default: ""
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Use this workflow's docs config for a backfilled tag
+        if: inputs.ref != ''
+        run: |
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- docs/conf.py docs/requirements.txt
+
+      # A pull request builds as main (its preview shows the dev banner);
+      # otherwise the version is the tag or branch name.
+      - name: Name the version after the ref
+        id: version
+        env:
+          REF: ${{ github.event_name == 'pull_request' && 'main' || inputs.ref || github.ref_name }}
+        run: echo "version=${REF//[^A-Za-z0-9._-]/_}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v6
         with:
@@ -32,18 +57,58 @@ jobs:
       - run: pip install -r docs/requirements.txt
 
       - run: sphinx-build -b html -W --keep-going docs build/html
+        env:
+          DOCS_VERSION: ${{ steps.version.outputs.version }}
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
+          name: docs
           path: build/html
 
-  deploy:
+  publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Pushes only reach here for main and tags. A manual run publishes only
+    # main or the tag it was given.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+       (inputs.ref != '' || github.ref_name == 'main'))
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write
+    # A tag is often pushed with the main commit it points at. Both runs
+    # read gh-pages to write switcher.json, then push to it, so run one at
+    # a time: the second sees the first one's directory.
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v6
+        with:
+          # All tags and the gh-pages branch, for make_switcher.py.
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs
+          path: site/${{ env.VERSION }}
+
+      # switcher.json, 404.html, and either the root copy of the newest
+      # full release or (before any release) a root index.html redirecting
+      # to main. keep_files keeps everything else, so main and pre-release
+      # publishes leave the root copy alone.
+      - name: Fill in the site root
+        run: |
+          python3 .github/pages/make_switcher.py --add "$VERSION" \
+            "$GITHUB_REPOSITORY" site
+          cp .github/pages/404.html site/
+
+      - name: Publish to gh-pages
+        # Pinned to a SHA, not a tag, as for any third-party action.
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: site
+          keep_files: true

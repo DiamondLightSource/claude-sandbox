@@ -1,10 +1,20 @@
 # Sphinx configuration for the claude-sandbox documentation site.
 # Docs-only build: the claude_sandbox package is not autodoc'd.
+# Keep this file stdlib-only (docs/requirements.txt is the whole toolchain).
+
+import os
 
 # -- Project information -----------------------------------------------------
 project = "claude-sandbox"
 author = "Giles Knap"
 html_title = "claude-sandbox"
+
+# The published version this build is for: the docs workflow sets it to the
+# branch or tag name (ADR 32). Local builds are "main".
+docs_version = os.environ.get("DOCS_VERSION", "main")
+# The theme's version banner calls a version containing "dev" an unstable
+# development version. Tags are compared with the latest release instead.
+release = version = "dev" if docs_version == "main" else docs_version
 
 # -- General configuration ---------------------------------------------------
 extensions = [
@@ -41,7 +51,23 @@ html_theme_options = {
     "navigation_with_keys": False,
     "icon_links": [],
     "logo": {"text": "claude-sandbox"},
-    "navbar_end": ["theme-switcher", "navbar-icon-links"],
+    "navbar_end": ["version-switcher", "theme-switcher", "navbar-icon-links"],
+    # switcher.json sits at the site root on gh-pages, written by
+    # .github/pages/make_switcher.py when a version is published.
+    "switcher": {
+        # DOCS_SWITCHER_URL points a local preview at its own switcher.json.
+        "json_url": os.environ.get(
+            "DOCS_SWITCHER_URL",
+            "https://diamondlightsource.github.io/claude-sandbox/switcher.json",
+        ),
+        "version_match": docs_version,
+    },
+    # Don't fetch it at build time: it is absent before the first publish
+    # and offline, and -W would fail the build.
+    "check_switcher": False,
+    # A banner on every version but the one switcher.json marks preferred
+    # (the latest full release), linking to the same page there.
+    "show_version_warning_banner": True,
 }
 
 # Wires up the "edit this page" button.

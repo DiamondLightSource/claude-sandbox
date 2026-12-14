@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Page not found</title>
+</head>
+<body>
+  <p id="missing" hidden>
+    Page not found. Go to <a href="/claude-sandbox/">the latest release</a>.
+  </p>
+  <noscript>
+    <p>Page not found. Go to <a href="/claude-sandbox/">the latest release</a>.</p>
+  </noscript>
+  <script>
+    // GitHub Pages serves this page for every missing path on the site.
+    // Unversioned links, for example /claude-sandbox/how-to/upgrade.html,
+    // normally hit the latest release's copy at the site root. One that is
+    // missing there (or a root with no copy yet) goes to the same path under
+    // the latest release. A path that already starts with a published
+    // version is a page that really is missing, so show the message instead
+    // of redirecting again.
+    const BASE = "/claude-sandbox/";
+
+    function redirectTarget(pathname, entries) {
+      const preferred = entries.find((e) => e.preferred);
+      const latest = preferred ? preferred.version : "main";
+      const rest = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : "";
+      const first = rest.split("/")[0];
+      if (entries.some((e) => e.version === first)) return null;
+      return BASE + latest + "/" + rest;
+    }
+
+    fetch(BASE + "switcher.json")
+      .then((response) => response.json())
+      .then((entries) => {
+        const target = redirectTarget(location.pathname, entries);
+        if (target) location.replace(target + location.search + location.hash);
+        else document.getElementById("missing").hidden = false;
+      })
+      .catch(() => (document.getElementById("missing").hidden = false));
+  </script>
+</body>
+</html>

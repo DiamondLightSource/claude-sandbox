@@ -293,3 +293,45 @@ uvx --with-requirements docs/requirements.txt --from sphinx \
 
 Open `build/html/index.html`. For layout or CSS changes, have the user review
 the preview in a real browser at multiple widths before merging.
+
+## How the docs are published
+
+The site keeps one copy of the docs for each version
+({ref}`ADR 32 <adr-versioned-docs>`). `.github/workflows/docs.yml` publishes
+them to the `gh-pages` branch:
+
+- a push to `main` publishes `/claude-sandbox/main/`;
+- a tag publishes `/claude-sandbox/<tag>/`, pre-releases included.
+
+The newest full release, a tag without a `-` in it, is also copied to the
+site root. Readers who open the site, or an old link with no version in
+it, get that release's page. So a docs change reaches readers only when it
+is released. Until then it is on `/main/`, which shows a banner saying it
+is unreleased. A link to a page that is not at the root goes to the same
+path under the latest release, through the site's 404 page.
+
+A page removed or renamed in a later release stays at the root until
+someone deletes it from the `gh-pages` branch by hand.
+
+The version switcher in the top bar lists every published version. It
+reads `switcher.json` from the live site, so a local build shows the
+published versions, not yours.
+
+### Preview a pull request's docs
+
+Pull requests build the docs with `-W` but never publish them. The built
+HTML is the `docs` artifact of the pull request's Docs run. To read it,
+open the run from the pull request's checks, download `docs` from its
+Artifacts list, unzip it and open `index.html`. Or with `gh`:
+
+```bash
+gh run download <run-id> --repo DiamondLightSource/claude-sandbox --name docs --dir docs-preview
+```
+
+The switcher and the banner need a `switcher.json`. To try them locally,
+set `DOCS_SWITCHER_URL` to the address of one you serve yourself when you
+build; the default is the live site's.
+
+To publish an older tag by hand, run the Docs workflow from the Actions tab
+on `main` and give it the tag. It builds that tag's pages with the current
+`docs/conf.py`.
