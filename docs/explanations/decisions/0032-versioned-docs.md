@@ -34,8 +34,9 @@ Adopt the copier template's versioned docs, with these changes:
   publishes `/<tag>/`, pre-releases included, to the `gh-pages` branch.
   Pull requests upload the built HTML as an artifact and never publish.
 - **Serve the latest release at the root.** When a tag without a `-` (so
-  no alpha, beta or rc) is published and it is the newest such tag, its
-  pages are also copied to the site root. Readers who open the site, and
+  no alpha, beta or rc) is published and it is the newest published such
+  tag, the one `switcher.json` marks preferred, its pages are also copied
+  to the site root. Readers who open the site, and
   old links with no version in them, get that release's page with HTTP
   200. This matters for agents, curl and link checkers, which do not run
   JavaScript. `main`, pre-releases and an older release published later
@@ -68,8 +69,9 @@ Adopt the copier template's versioned docs, with these changes:
 - A docs change reaches readers only when it is released. A fix that
   readers need sooner needs a release.
 - Pages deploys from the `gh-pages` branch, not from GitHub Actions. The
-  owner switched it over once, with a one-off script after this change
-  merged.
+  owner switches it over once, after merge, with a one-off script. Branch
+  builds deploy through the `github-pages` environment, so its
+  deployment-branch policy must allow `gh-pages` as well as `main`.
 - The publish job needs `contents: write` to push `gh-pages`. The build
   job keeps `contents: read`.
 - `keep_files` keeps pages that a version no longer builds. The root copy
