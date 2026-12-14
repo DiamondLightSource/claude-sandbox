@@ -33,14 +33,20 @@ Adopt the copier template's versioned docs, with these changes:
   request with `-W`. A push to `main` publishes `/main/` and a tag
   publishes `/<tag>/`, pre-releases included, to the `gh-pages` branch.
   Pull requests upload the built HTML as an artifact and never publish.
-- **Land on the latest release.** The root `index.html` redirects to the
-  newest published tag without a `-` (so no alpha, beta or rc), or to
-  `main` if there is no release yet. `.github/pages/make_switcher.py`
-  writes it with `switcher.json` on each publish.
-- **Keep old links working.** A root `404.html` redirects a path with no
-  version to the same path under the latest release. A path that already
-  starts with a version is a missing page and shows "page not found", so
-  it cannot loop. Links in the source tree stay unversioned.
+- **Serve the latest release at the root.** When a tag without a `-` (so
+  no alpha, beta or rc) is published and it is the newest such tag, its
+  pages are also copied to the site root. Readers who open the site, and
+  old links with no version in them, get that release's page with HTTP
+  200. This matters for agents, curl and link checkers, which do not run
+  JavaScript. `main`, pre-releases and an older release published later
+  (a hotfix) never touch the root. Before any release is published, the
+  root `index.html` redirects to `main`. `.github/pages/make_switcher.py`
+  makes this choice and writes `switcher.json` on each publish.
+- **Fall back for missing pages.** A root `404.html` redirects a path with
+  no version that is missing from the root copy to the same path under the
+  latest release. A path that already starts with a version is a missing
+  page and shows "page not found", so it cannot loop. Links in the source
+  tree stay unversioned.
 - **Mark unreleased docs.** `switcher.json` marks the latest release as
   preferred. The pydata theme then shows its version banner on every other
   version, with a link to the same page in the latest release. `main` is
@@ -66,8 +72,9 @@ Adopt the copier template's versioned docs, with these changes:
   merged.
 - The publish job needs `contents: write` to push `gh-pages`. The build
   job keeps `contents: read`.
-- `keep_files` keeps pages that a version no longer builds, so a renamed
-  page stays reachable at its old path within a version. Delete it from
-  `gh-pages` by hand if that matters.
+- `keep_files` keeps pages that a version no longer builds. The root copy
+  is the one that matters: a page removed or renamed in a later release
+  stays at the root, serving the older release's text, until someone
+  deletes it from `gh-pages` by hand.
 - If more than two publishes queue at once, GitHub cancels the older
   pending one. Re-run it, or run the workflow by hand for that tag.

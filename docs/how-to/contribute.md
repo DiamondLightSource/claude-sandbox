@@ -303,10 +303,15 @@ them to the `gh-pages` branch:
 - a push to `main` publishes `/claude-sandbox/main/`;
 - a tag publishes `/claude-sandbox/<tag>/`, pre-releases included.
 
-Readers who open the site, or an old link with no version in it, land on
-the latest full release: the newest tag without a `-` in it. So a docs
-change reaches readers only when it is released. Until then it is on
-`/main/`, which shows a banner saying it is unreleased.
+The newest full release, a tag without a `-` in it, is also copied to the
+site root. Readers who open the site, or an old link with no version in
+it, get that release's page. So a docs change reaches readers only when it
+is released. Until then it is on `/main/`, which shows a banner saying it
+is unreleased. A link to a page that is not at the root goes to the same
+path under the latest release, through the site's 404 page.
+
+A page removed or renamed in a later release stays at the root until
+someone deletes it from the `gh-pages` branch by hand.
 
 The version switcher in the top bar lists every published version. It
 reads `switcher.json` from the live site, so a local build shows the
