@@ -1,6 +1,7 @@
 # Build the Sphinx docs, and publish each version to the gh-pages branch
 # (ADR 32). A push to main publishes /main/, a tag publishes /<tag>/, and
-# the site root redirects to the latest full release. Pull requests build
+# the newest full release (a tag with no '-') is also copied to the site
+# root, so unversioned links serve it with HTTP 200. Pull requests build
 # with -W and upload the HTML as the "docs" artifact; they never publish.
 # Repo Settings -> Pages must deploy from the gh-pages branch, /(root).
 name: Docs
@@ -92,7 +93,11 @@ jobs:
           name: docs
           path: site/${{ env.VERSION }}
 
-      - name: Write switcher.json, index.html and 404.html
+      # switcher.json, 404.html, and either the root copy of the newest
+      # full release or (before any release) a root index.html redirecting
+      # to main. keep_files keeps everything else, so main and pre-release
+      # publishes leave the root copy alone.
+      - name: Fill in the site root
         run: |
           python3 .github/pages/make_switcher.py --add "$VERSION" \
             "$GITHUB_REPOSITORY" site

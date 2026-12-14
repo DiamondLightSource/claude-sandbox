@@ -13,8 +13,9 @@
   </noscript>
   <script>
     // GitHub Pages serves this page for every missing path on the site.
-    // Links from before versioned docs have no version in them, for example
-    // /claude-sandbox/how-to/upgrade.html. Send those to the same page under
+    // Unversioned links, for example /claude-sandbox/how-to/upgrade.html,
+    // normally hit the latest release's copy at the site root. One that is
+    // missing there (or a root with no copy yet) goes to the same path under
     // the latest release. A path that already starts with a published
     // version is a page that really is missing, so show the message instead
     // of redirecting again.
@@ -25,7 +26,7 @@
       const latest = preferred ? preferred.version : "main";
       const rest = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : "";
       const first = rest.split("/")[0];
-      if (!rest || entries.some((e) => e.version === first)) return null;
+      if (entries.some((e) => e.version === first)) return null;
       return BASE + latest + "/" + rest;
     }
 

@@ -21,14 +21,38 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run([*GIT, "-C", str(repo), *args], check=True, capture_output=True)
 
 
-def make_switcher(repo: Path, *args: str) -> tuple[list[dict[str, object]], str]:
+def site(repo: Path, tags: list[str], published: list[str]) -> None:
+    """A repo with TAGS and a gh-pages branch holding PUBLISHED versions,
+    plus a root copy's directories, which are not versions."""
+    git(repo, "init", "-q")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "init")
+    for tag in tags:
+        git(repo, "tag", tag)
+    git(repo, "checkout", "-q", "--orphan", "gh-pages")
+    for name in [*published, "how-to", "_static"]:
+        (repo / name).mkdir()
+        (repo / name / "index.html").write_text(name)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "pages")
+    git(repo, "checkout", "-q", "main")
+
+
+def make_switcher(repo: Path, add: str) -> tuple[list[dict[str, object]], set[str]]:
+    """Run it as the publish job does, with ADD's build in out/ADD/. Return
+    the switcher entries and what it wrote at the site root."""
     out = repo / "out"
+    (out / add / "how-to").mkdir(parents=True)
+    (out / add / "index.html").write_text(f"{add} home")
+    (out / add / "how-to" / "upgrade.html").write_text(f"{add} upgrade")
     subprocess.run(
         [
             sys.executable,
             "-I",
             str(MAKE_SWITCHER),
-            *args,
+            "--ref",
+            "gh-pages",
+            "--add",
+            add,
             "Org/claude-sandbox",
             str(out),
         ],
@@ -37,44 +61,56 @@ def make_switcher(repo: Path, *args: str) -> tuple[list[dict[str, object]], str]
         capture_output=True,
     )
     entries = json.loads((out / "switcher.json").read_text())
-    return entries, (out / "index.html").read_text()
+    return entries, {p.name for p in out.iterdir()} - {add}
 
 
-def test_lands_on_the_newest_published_full_release(tmp_path: Path) -> None:
-    git(tmp_path, "init", "-q")
-    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
-    for tag in ["5.2.1", "5.2.2", "5.5.0-beta.1", "5.6.0"]:
-        git(tmp_path, "tag", tag)
-    git(tmp_path, "checkout", "-q", "--orphan", "gh-pages")
-    for version in ["main", "5.2.1", "5.2.2"]:
-        (tmp_path / version).mkdir()
-        (tmp_path / version / "index.html").write_text("x")
-    git(tmp_path, "add", ".")
-    git(tmp_path, "commit", "-q", "-m", "pages")
+def preferred(entries: list[dict[str, object]]) -> list[object]:
+    return [e["version"] for e in entries if e.get("preferred")]
 
-    # 5.6.0 is tagged but not published, so it is not the landing page.
-    entries, index = make_switcher(
-        tmp_path, "--ref", "gh-pages", "--add", "5.5.0-beta.1"
+
+def test_newest_release_is_copied_to_the_root(tmp_path: Path) -> None:
+    site(
+        tmp_path, ["5.2.2", "5.5.0-beta.1", "5.5.0"], ["main", "5.2.2", "5.5.0-beta.1"]
     )
 
-    assert [e["version"] for e in entries] == ["main", "5.5.0-beta.1", "5.2.2", "5.2.1"]
+    entries, root = make_switcher(tmp_path, "5.5.0")
+
+    versions = ["main", "5.5.0", "5.5.0-beta.1", "5.2.2"]
+    assert [e["version"] for e in entries] == versions
     assert entries[0]["name"] == "main (unreleased)"
-    assert [e["version"] for e in entries if e.get("preferred")] == ["5.2.2"]
-    assert entries[2]["url"] == "https://org.github.io/claude-sandbox/5.2.2/"
-    assert 'url=./5.2.2/"' in index
+    assert entries[1]["name"] == "5.5.0 (latest release)"
+    assert entries[1]["url"] == "https://org.github.io/claude-sandbox/5.5.0/"
+    assert preferred(entries) == ["5.5.0"]
+    assert root == {"switcher.json", "index.html", "how-to"}
+    assert (tmp_path / "out/index.html").read_text() == "5.5.0 home"
+    assert (tmp_path / "out/how-to/upgrade.html").read_text() == "5.5.0 upgrade"
 
 
-def test_falls_back_to_main_before_any_release(tmp_path: Path) -> None:
-    git(tmp_path, "init", "-q")
-    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
+def test_pre_release_leaves_the_root_alone(tmp_path: Path) -> None:
+    site(tmp_path, ["5.5.0", "5.6.0-beta.1"], ["main", "5.5.0"])
 
-    entries, index = make_switcher(tmp_path, "--ref", "gh-pages", "--add", "main")
+    entries, root = make_switcher(tmp_path, "5.6.0-beta.1")
 
-    assert entries == [
-        {
-            "version": "main",
-            "url": "https://org.github.io/claude-sandbox/main/",
-            "name": "main (unreleased)",
-        }
-    ]
-    assert 'url=./main/"' in index
+    assert preferred(entries) == ["5.5.0"]
+    assert root == {"switcher.json"}
+
+
+def test_older_hotfix_leaves_the_root_alone(tmp_path: Path) -> None:
+    site(tmp_path, ["5.2.2", "5.5.0", "5.2.3"], ["main", "5.2.2", "5.5.0"])
+
+    entries, root = make_switcher(tmp_path, "5.2.3")
+
+    assert [e["version"] for e in entries] == ["main", "5.5.0", "5.2.3", "5.2.2"]
+    assert preferred(entries) == ["5.5.0"]
+    assert root == {"switcher.json"}
+
+
+def test_root_redirects_to_main_before_any_release(tmp_path: Path) -> None:
+    site(tmp_path, ["5.5.0-beta.1"], [])
+
+    entries, root = make_switcher(tmp_path, "main")
+
+    assert [e["version"] for e in entries] == ["main"]
+    assert preferred(entries) == []
+    assert root == {"switcher.json", "index.html"}
+    assert 'url=./main/"' in (tmp_path / "out/index.html").read_text()
