@@ -70,8 +70,8 @@ allow-write = /workspaces/sibling-project
 ```
 
 Use absolute paths that already exist in the container. Missing paths
-are skipped. The edit lasts until the devcontainer is rebuilt. To keep it,
-put it in your [team setup](sandbox-a-team-devcontainer.md).
+are skipped. The edit lasts until the devcontainer is rebuilt or the
+sandbox is reinstalled. To keep it, put it in your [team setup](sandbox-a-team-devcontainer.md).
 
 ## Widen the writable root
 

@@ -118,14 +118,14 @@ it reaches as a name server. Allow the gateway's IP and
 
 ```ini
 allow-ip = 172.23.240.13
-pass-env = EPICS_CA_NAMESERVERS, EPICS_CA_AUTO_ADDR_LIST
+pass-env = EPICS_CA_NAME_SERVERS, EPICS_CA_AUTO_ADDR_LIST
 ```
 
 Then set them in the terminal where you start Claude (for example
 `claude-sandbox shell`):
 
 ```bash
-export EPICS_CA_NAMESERVERS=172.23.240.13
+export EPICS_CA_NAME_SERVERS=172.23.240.13
 export EPICS_CA_AUTO_ADDR_LIST=NO
 ```
 

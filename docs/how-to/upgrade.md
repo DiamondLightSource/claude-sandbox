@@ -12,7 +12,8 @@ The package selects the matching image version. Existing project containers
 keep their old image until recreated, so repeat the second step in each
 project you want to update.
 
-Recreation removes the container's local packages, caches and GitHub and GitLab logins.
+Recreation removes the container's local packages, caches, GitHub and GitLab
+logins and edits to `/etc/claude-sandbox.conf`.
 Project files and agent settings in `~/.config/terminal-config` survive.
 Exit active sessions before recreating, then
 [log in to GitHub or GitLab](authenticate-with-forges.md) again if needed.
