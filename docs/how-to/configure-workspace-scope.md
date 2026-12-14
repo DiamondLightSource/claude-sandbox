@@ -1,9 +1,11 @@
 # Give the sandbox access to extra folders
 
 An agent can **read** everything the container can see, except your home
-directory, which the sandbox replaces with an empty one. It can **write**
-only to the folder it starts in, plus any `allow-write` paths in
-`/etc/claude-sandbox.conf`.
+directory. The sandbox replaces that with an empty one and brings back only
+the agent's own state, tool caches and forge tokens (listed in
+[Deliberately exposed](../reference/deliberately-exposed.md)). Apart from
+those, it can **write** only to the folder it starts in, plus any
+`allow-write` paths in `/etc/claude-sandbox.conf`.
 
 So mounting a folder into the container is itself a grant: once it is
 there, every agent can read it. Mount only what the project needs.
@@ -16,6 +18,13 @@ Add folders from the host, in the project folder:
 claude-sandbox --recreate --mount ~/src/shared-lib       # read-only
 claude-sandbox --recreate --mount-rw ~/src/other-repo    # writable
 claude-sandbox --recreate --peers                        # the project's parent
+```
+
+Each `--recreate` starts from the options you give it, so pass every mount
+you need in one command:
+
+```bash
+claude-sandbox --recreate --mount ~/src/shared-lib --mount-rw ~/src/other-repo
 ```
 
 `--mount-rw` makes the folder writable in the container and in the sandbox;
@@ -58,8 +67,9 @@ project directory does not count.
 
 ## In your own devcontainer
 
-Mount the folder in `devcontainer.json` as you normally would; agents can
-then read it. To make it writable, add an `allow-write` line to
+Mount the folder in `devcontainer.json` as you normally would, outside the
+container's home directory (which the sandbox hides); agents can then read
+it. To make it writable, add an `allow-write` line to
 `/etc/claude-sandbox.conf` from a VS Code terminal (outside the agent), and
 start a new agent:
 

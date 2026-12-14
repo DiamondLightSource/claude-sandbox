@@ -23,7 +23,8 @@ workspace, so an agent cannot change future sessions' access.
 Edit it from a container terminal outside the agent: `claude-sandbox shell`
 with the prebuilt container, or an ordinary terminal in your own
 devcontainer. Edits apply to new agents. With the prebuilt container they
-last until `--recreate`; a host config mounted over the file makes it
+last until the container is removed by `--recreate` or
+`claude-sandbox clean`; a host config mounted over the file makes it
 read-only. In your own devcontainer, rebuilds and reinstalls
 restore the shipped defaults; apply durable changes through
 [team setup](../how-to/sandbox-a-team-devcontainer.md).

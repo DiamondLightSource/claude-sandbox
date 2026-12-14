@@ -91,8 +91,9 @@ want them to use the new version.
 The sandbox is closed by default. Some projects need a little more: a
 machine on Diamond's network, or a folder outside the project. You may add
 that access where a project needs it, but do it carefully and open as little
-as possible. Each opening lasts until the container is recreated (or the
-devcontainer rebuilt), so you review it again each time.
+as possible. An opening you add inside the container lasts until the
+container is recreated (or the devcontainer rebuilt), so you review it again
+each time.
 
 - [Allow access to machines on your network](../how-to/network-egress-jail.md):
   let Claude reach a device or server by its IP address.

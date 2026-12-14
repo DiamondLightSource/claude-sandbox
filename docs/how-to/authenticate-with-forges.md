@@ -103,7 +103,8 @@ The helpers do not enforce token permissions.
 When the agent does not need forge access, omit the token stores and
 credential helpers, named GitHub tokens included. Add this line to
 `/etc/claude-sandbox.conf` from `claude-sandbox shell`, or from a terminal in
-your own devcontainer, and start a new agent:
+your own devcontainer, and start a new agent. If you mount a host config
+over it, add the line to that file instead:
 
 ```ini
 no-forge
