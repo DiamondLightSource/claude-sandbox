@@ -68,9 +68,8 @@ on the model and its chat template.
 
 Skip this if you use lllm2 with its default port.
 
-Set `local-model-port` in your
-[host config](use-the-container-image.md#configure-the-sandbox), or in
-`/etc/claude-sandbox.conf` for your own devcontainer:
+Set `local-model-port` in `/etc/claude-sandbox.conf`, from a shell outside
+the agent (see [container configuration](use-the-container-image.md#configure-the-sandbox)):
 
 ```ini
 local-model-port = 1920

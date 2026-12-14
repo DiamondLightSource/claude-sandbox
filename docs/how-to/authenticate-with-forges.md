@@ -18,7 +18,7 @@ session they refuse, because the agent shares that terminal.
 :::{note} DLS: Diamond GitLab
 Use `claude-sandbox glab-auth` with no hostname for `gitlab.diamond.ac.uk`.
 The shipped network config already allows its IP. Other internal forges need
-an [allow-ip entry](network-egress-jail.md#keep-a-lab-device-or-internal-forge-reachable).
+an [allow-ip entry](network-egress-jail.md#allow-a-machines-ip-address).
 :::
 
 The agent can read the resulting token store. Tokens stay in the project

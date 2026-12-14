@@ -12,10 +12,10 @@ Add names to the sandbox config:
 pass-env = MY_SERVICES_PATH, MY_FIXTURE_DIR
 ```
 
-With the PyPI launcher, use the host's `~/.config/claude-sandbox.conf`;
-see [container configuration](use-the-container-image.md#configure-the-sandbox)
-for mounting it. In your own devcontainer, edit `/etc/claude-sandbox.conf`
-outside the agent.
+Edit `/etc/claude-sandbox.conf` from a shell outside the agent:
+`claude-sandbox shell` with the PyPI launcher, or an ordinary terminal in your
+own devcontainer. See [container configuration](use-the-container-image.md#configure-the-sandbox)
+for how long edits last and the host-wide alternative.
 
 These are names, not assignments. Values must exist in the environment that
 launches the agent **inside the container**. The host launcher forwards
@@ -37,7 +37,7 @@ Unset variables are skipped.
 Every forwarded value is readable by the agent and its tools. Avoid secrets
 and inspect values before allowing them. A variable naming a socket does
 not make that socket safe to expose; see
-[Make extra paths writable](configure-workspace-scope.md#sockets-grant-access-to-services).
+[socket access](configure-workspace-scope.md#sockets-grant-access-to-services).
 
 The sandbox rejects overrides for its own environment and loader or shell
 startup hooks, including `PATH`, `HOME`, `IS_SANDBOX`, `LD_*` and

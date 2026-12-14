@@ -1,59 +1,58 @@
-# Configure the network egress jail
+# Allow access to machines on your network
 
-The jail is on by default. It blocks private, link-local and connected networks,
-and the cloud metadata addresses, while allowing internet access, DNS and
-explicitly allowed IPs. Routes your host or VPN adds for internal networks
-are not carried into the jail: it rebuilds its route table from that
-allowlist alone and checks it before the agent starts. Agents get a
-private IPv4-only network namespace; ordinary container shells do not.
+Agents cannot reach machines on your local network by default. The network
+jail blocks private, link-local and connected networks, and the cloud
+metadata addresses, while allowing internet access and DNS. Routes your host
+or VPN adds for internal networks are not carried into the jail. Ordinary
+container shells are not jailed; only agents are.
 
-With the PyPI launcher, edit `~/.config/claude-sandbox.conf` on the host.
-Follow [container configuration](use-the-container-image.md#configure-the-sandbox)
-to mount it. In your own devcontainer, edit `/etc/claude-sandbox.conf`
-from a terminal outside the agent, and reapply changes after rebuilding or
-reinstalling.
+To let agents reach one machine, allow its IP address. The steps are the same
+for the prebuilt container and your own devcontainer.
 
-## Add the one required container device
+## Allow a machine's IP address
 
-The PyPI launcher supplies `/dev/net/tun` automatically. For your own
-devcontainer, add this run argument and rebuild:
+1. Open a shell outside the agent. With the prebuilt container, run
+   `claude-sandbox shell` in the project folder. In your own devcontainer,
+   open an ordinary VS Code terminal.
+2. Add one line per machine to `/etc/claude-sandbox.conf`, with a bare IP
+   address (no `/24` or other range):
 
-```json
-"runArgs": ["--device=/dev/net/tun"]
-```
+   ```ini
+   allow-ip = 172.23.1.3
+   ```
 
-Missing tun, pasta or namespace support makes agent launch fail closed.
-The install, the published image's start and `claude-sandbox doctor` warn
-about a missing `/dev/net/tun` earlier, while the jail is on.
-Use rootless Podman: rootful Docker cannot host the default jail.
+3. Start a new agent. Running agents keep the access they started with.
 
-The devcontainer's base image must also have `passt` 0.0~git20230908 or
-later. Debian 12's (0.0~git20230309, in `node:22-slim` and other bookworm
-images) fails twice. It installs `pasta` as a symlink to `passt`, so on a
-host that enforces AppArmor, as Ubuntu hosts do, the profile for `passt`
-confines it, and it cannot attach to the agent's namespace. Where it does
-attach, it sets up a broadcast route that the jail's route check refuses.
-bookworm-backports has no newer `passt`. Ubuntu 24.04 (0.0~git20240220)
-and Debian 13 (0.0~git20250503) images work, for example
-`node:22-trixie-slim` in place of `node:22-slim`. The install and
-`claude-sandbox doctor` warn about an older `passt` while the jail is on,
-and the launch refuses and names the cause.
+The agent cannot change this file itself: it is read-only inside the sandbox.
 
-## Keep a lab device or internal forge reachable
+Your edit lasts until the container is recreated with `--recreate` (prebuilt
+container) or the devcontainer is rebuilt. Then the file returns to the
+shipped defaults, and you add the line again if the project still needs it.
 
-Add one bare IP per line:
-
-```ini
-allow-ip = 172.23.1.3
-```
-
-This grants access to that device, not just one service. Review each addition.
+:::{warning}
+An `allow-ip` line opens the whole machine to the agent, not just one
+service on it. Allow only the machines the project needs, and review the list
+when you recreate the container.
+:::
 
 :::{note} DLS: Diamond GitLab
 The shipped config includes `allow-ip = 172.23.143.237` for Diamond GitLab.
-Retain that line if you replace the config and need forge access.
+Keep that line if you replace the config and need forge access.
 Authentication alone does not make a blocked internal IP reachable.
 :::
+
+### The same setting for every project (advanced)
+
+With the prebuilt container you can instead keep the config in
+`~/.config/claude-sandbox.conf` on the host. The launcher mounts it read-only
+at `/etc/claude-sandbox.conf` in **every** project container, so it is a
+baseline for all your projects. It replaces the image's defaults, so copy the
+ones you need into it (see [Configuration](../reference/configuration.md)).
+While it is mounted, `/etc/claude-sandbox.conf` is read-only in the container
+too, and edits from `claude-sandbox shell` fail: use one route or the other.
+
+Anything you add there is open in every project, so add to it sparingly.
+Recreate existing containers after creating the file.
 
 ## Reach services on the host's loopback
 
@@ -100,6 +99,33 @@ Set `EPICS_CA_ADDR_LIST` to the device IPs, forward it with
 [pass-env](pass-environment-variables.md), and allow each IP with `allow-ip`.
 Ordinary shells in a host-network container retain broadcast access.
 :::
+
+## Set up the jail in your own devcontainer
+
+The prebuilt container needs none of this. The PyPI launcher supplies
+`/dev/net/tun` automatically. For your own devcontainer, add this run
+argument and rebuild:
+
+```json
+"runArgs": ["--device=/dev/net/tun"]
+```
+
+Missing tun, pasta or namespace support makes agent launch fail closed.
+The install, the published image's start and `claude-sandbox doctor` warn
+about a missing `/dev/net/tun` earlier, while the jail is on.
+Use rootless Podman: rootful Docker cannot host the default jail.
+
+The devcontainer's base image must also have `passt` 0.0~git20230908 or
+later. Debian 12's (0.0~git20230309, in `node:22-slim` and other bookworm
+images) fails twice. It installs `pasta` as a symlink to `passt`, so on a
+host that enforces AppArmor, as Ubuntu hosts do, the profile for `passt`
+confines it, and it cannot attach to the agent's namespace. Where it does
+attach, it sets up a broadcast route that the jail's route check refuses.
+bookworm-backports has no newer `passt`. Ubuntu 24.04 (0.0~git20240220)
+and Debian 13 (0.0~git20250503) images work, for example
+`node:22-trixie-slim` in place of `node:22-slim`. The install and
+`claude-sandbox doctor` warn about an older `passt` while the jail is on,
+and the launch refuses and names the cause.
 
 See [Configuration](../reference/configuration.md) for all keys and overrides,
 and the [threat model](../explanations/threat-model.md#the-egress-jail-and-the-native-sandbox)

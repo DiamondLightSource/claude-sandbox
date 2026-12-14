@@ -1,35 +1,86 @@
-# Make extra paths writable
+# Give the sandbox access to extra folders
 
-By default, the agent can write only to the directory you launch from, plus
-configured extra paths.
+An agent can **read** everything the container can see, except your home
+directory, which the sandbox replaces with an empty one. It can **write**
+only to the folder it starts in, plus any `allow-write` paths in
+`/etc/claude-sandbox.conf`.
 
-## With the PyPI launcher
+So mounting a folder into the container is itself a grant: once it is
+there, every agent can read it. Mount only what the project needs.
 
-On the host, add a directory to both the container and sandbox:
+## With the prebuilt container
+
+Add folders from the host, in the project folder:
 
 ```bash
-claude-sandbox --mount-rw ~/src/shared-lib
+claude-sandbox --recreate --mount ~/src/shared-lib       # read-only
+claude-sandbox --recreate --mount-rw ~/src/other-repo    # writable
+claude-sandbox --recreate --peers                        # the project's parent
 ```
 
-For an existing project container, use `--recreate --mount-rw ~/src/shared-lib`.
-Recreation removes container-local packages and forge logins.
+`--mount-rw` makes the folder writable in the container and in the sandbox;
+the launcher adds the `allow-write` entry itself, so you do not edit the
+config.
 
-## Inside your own devcontainer
+`--peers` mounts the project's parent folder, so you can enter sibling
+projects from `claude-sandbox shell` and start agents there. Each agent can
+read the siblings, including their secrets, but can write only where it
+starts. The parent mount is skipped when it would expose your home directory.
+Peers are off by default. Containers created by 4.4.0 keep its old default
+parent mount until recreated; `--no-peers` explicitly selects the new
+default.
 
-Add absolute paths to `/etc/claude-sandbox.conf` from a container terminal
-outside the agent:
+Mounts are fixed when the container is created, so changing them needs
+`--recreate`. Recreating removes packages you installed in the container and
+your GitHub or GitLab logins; project files, agent settings and cached
+downloads are kept.
+
+### Automounted trees
+
+Agents refuse to start when an automount point (an `autofs` mount, such as
+`/dls` or `/dls_sw` at DLS) is visible inside the sandbox. A share the
+automounter mounts there later arrives writable, even through a read-only
+bind, so `--mount /dls` would let the agent write to beamline storage.
+Instead, mount the subfolder you need rather than a folder above the
+automount points:
+
+```bash
+claude-sandbox --recreate --mount /dls/i15/data/2026    # not --mount /dls
+```
+
+If the automount point is your project's parent, mounted by `--peers`,
+recreate with `--no-peers`.
+
+An automount point that is mounted read-write, at or under a `--mount-rw` (or
+`allow-write`) path, is allowed: you asked for that tree to be writable. The
+project directory does not count.
+
+## In your own devcontainer
+
+Mount the folder in `devcontainer.json` as you normally would; agents can
+then read it. To make it writable, add an `allow-write` line to
+`/etc/claude-sandbox.conf` from a VS Code terminal (outside the agent), and
+start a new agent:
 
 ```ini
-allow-write = /cache
 allow-write = /workspaces/sibling-project
 ```
 
-The paths must already be available inside the container. Missing paths are
-skipped. To widen the main writable root instead, set
-`workspace-root = /workspaces`; this grants access to every project there.
+Paths must be absolute and already exist in the container; missing paths are
+skipped. The edit lasts until the devcontainer is rebuilt; to keep it, use
+your [team setup](sandbox-a-team-devcontainer.md).
 
-Changes apply on the next agent launch. Reapply them after installation or
-rebuild using your [team setup](sandbox-a-team-devcontainer.md).
+## Widen the writable root
+
+`workspace-root = /workspaces` in `/etc/claude-sandbox.conf` makes the
+whole folder writable instead of only the one the agent starts in.
+
+:::{warning}
+This lets every agent write to every project under that folder, including
+their Git hooks and settings. Prefer one `allow-write` line per folder you
+need. With the prebuilt container it can only widen within paths the
+container already has writable.
+:::
 
 ## Sockets grant access to services
 

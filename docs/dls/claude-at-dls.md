@@ -86,3 +86,16 @@ or GitLab logins are lost; your project files and Claude settings are kept.
 Run `claude-sandbox --recreate` in each of your other projects too when you
 want them to use the new version.
 
+
+## How to expand the sandbox access
+
+The sandbox is closed by default. Some projects need a little more: a
+machine on Diamond's network, or a folder outside the project. You may add
+that access where a project needs it, but do it carefully and open as little
+as possible. Each opening lasts until the container is recreated (or the
+devcontainer rebuilt), so you review it again each time.
+
+- [Allow access to machines on your network](../how-to/network-egress-jail.md):
+  let Claude reach a device or server by its IP address.
+- [Give the sandbox access to extra folders](../how-to/configure-workspace-scope.md):
+  let Claude read, or write to, a folder outside your project.

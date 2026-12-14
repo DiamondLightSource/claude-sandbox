@@ -1,9 +1,11 @@
 # Configuration
 
 The sandbox reads `/etc/claude-sandbox.conf` inside the container and
-`CLAUDE_SANDBOX_*` environment variables. With the PyPI host launcher, create
+`CLAUDE_SANDBOX_*` environment variables. Edit the file from a shell outside
+the agent. With the PyPI host launcher you can instead create
 `~/.config/claude-sandbox.conf` on the host; it is mounted read-only at that
-container path. See [mounting the config](../how-to/use-the-container-image.md#configure-the-sandbox).
+container path in every project container. See
+[Allow access to machines on your network](../how-to/network-egress-jail.md#the-same-setting-for-every-project-advanced).
 
 `claude-sandbox` is one command in every context. On the host it launches
 project containers, and forwards helpers such as `verify`, `gh-auth` and
@@ -18,9 +20,13 @@ options.
 The wrapper reads this file at each launch. It is outside the writable
 workspace, so an agent cannot change future sessions' access.
 
-For your own devcontainer, edit it in a container terminal outside the agent.
-Rebuilds and reinstalls restore shipped defaults; apply durable changes
-through [team setup](../how-to/sandbox-a-team-devcontainer.md).
+Edit it from a container terminal outside the agent: `claude-sandbox shell`
+with the prebuilt container, or an ordinary terminal in your own
+devcontainer. Edits apply to new agents. With the prebuilt container they
+last until `--recreate`; a host config mounted over the file makes it
+read-only. In your own devcontainer, rebuilds and reinstalls
+restore the shipped defaults; apply durable changes through
+[team setup](../how-to/sandbox-a-team-devcontainer.md).
 
 ### Format
 
@@ -94,6 +100,6 @@ configuration.
 
 `CLAUDE_SANDBOX_NO_FORGE` is documented as a task in
 [run a no-push session](../how-to/authenticate-with-forges.md#run-without-push-access); workspace scope
-is covered in [widen the writable workspace](../how-to/configure-workspace-scope.md);
+is covered in [give the sandbox access to extra folders](../how-to/configure-workspace-scope.md);
 forwarding variables is covered in
 [pass environment variables in](../how-to/pass-environment-variables.md).
