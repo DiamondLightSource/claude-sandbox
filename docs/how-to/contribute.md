@@ -328,6 +328,10 @@ Artifacts list, unzip it and open `index.html`. Or with `gh`:
 gh run download <run-id> --repo DiamondLightSource/claude-sandbox --name docs --dir docs-preview
 ```
 
+The switcher and the banner need a `switcher.json`. To try them locally,
+set `DOCS_SWITCHER_URL` to the address of one you serve yourself when you
+build; the default is the live site's.
+
 To publish an older tag by hand, run the Docs workflow from the Actions tab
 on `main` and give it the tag. It builds that tag's pages with the current
 `docs/conf.py`.

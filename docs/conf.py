@@ -55,7 +55,11 @@ html_theme_options = {
     # switcher.json sits at the site root on gh-pages, written by
     # .github/pages/make_switcher.py when a version is published.
     "switcher": {
-        "json_url": "https://diamondlightsource.github.io/claude-sandbox/switcher.json",
+        # DOCS_SWITCHER_URL points a local preview at its own switcher.json.
+        "json_url": os.environ.get(
+            "DOCS_SWITCHER_URL",
+            "https://diamondlightsource.github.io/claude-sandbox/switcher.json",
+        ),
         "version_match": docs_version,
     },
     # Don't fetch it at build time: it is absent before the first publish
