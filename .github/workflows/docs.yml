@@ -42,10 +42,12 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- docs/conf.py docs/requirements.txt
 
+      # A pull request builds as main (its preview shows the dev banner);
+      # otherwise the version is the tag or branch name.
       - name: Name the version after the ref
         id: version
         env:
-          REF: ${{ inputs.ref || github.ref_name }}
+          REF: ${{ github.event_name == 'pull_request' && 'main' || inputs.ref || github.ref_name }}
         run: echo "version=${REF//[^A-Za-z0-9._-]/_}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v6

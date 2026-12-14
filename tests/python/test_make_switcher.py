@@ -37,11 +37,16 @@ def site(repo: Path, tags: list[str], published: list[str]) -> None:
     git(repo, "checkout", "-q", "main")
 
 
-def make_switcher(repo: Path, add: str) -> tuple[list[dict[str, object]], set[str]]:
-    """Run it as the publish job does, with ADD's build in out/ADD/. Return
-    the switcher entries and what it wrote at the site root."""
+def make_switcher(
+    repo: Path, add: str, planted: tuple[str, ...] = ()
+) -> tuple[list[dict[str, object]], set[str]]:
+    """Run it as the publish job does, with ADD's build in out/ADD/, plus
+    PLANTED files in that build. Return the switcher entries and what it
+    wrote at the site root."""
     out = repo / "out"
     (out / add / "how-to").mkdir(parents=True)
+    for name in planted:
+        (out / add / name).write_text("planted")
     (out / add / "index.html").write_text(f"{add} home")
     (out / add / "how-to" / "upgrade.html").write_text(f"{add} upgrade")
     subprocess.run(
@@ -114,3 +119,25 @@ def test_root_redirects_to_main_before_any_release(tmp_path: Path) -> None:
     assert preferred(entries) == []
     assert root == {"switcher.json", "index.html"}
     assert 'url=./main/"' in (tmp_path / "out/index.html").read_text()
+
+
+def test_root_follows_preferred_when_the_newest_tag_never_published(
+    tmp_path: Path,
+) -> None:
+    # 5.6.0's docs run failed, so 5.5.0 is preferred; hotfix 5.5.1 replaces it.
+    site(tmp_path, ["5.5.0", "5.6.0", "5.5.1"], ["main", "5.5.0"])
+
+    entries, root = make_switcher(tmp_path, "5.5.1")
+
+    assert preferred(entries) == ["5.5.1"]
+    assert root == {"switcher.json", "index.html", "how-to"}
+
+
+def test_root_copy_never_replaces_versions_or_site_files(tmp_path: Path) -> None:
+    site(tmp_path, ["5.2.2"], ["main"])
+
+    planted = ("main", "5.2.2", "switcher.json", "404.html")
+    entries, root = make_switcher(tmp_path, "5.2.2", planted)
+
+    assert root == {"switcher.json", "index.html", "how-to"}
+    assert preferred(entries) == ["5.2.2"]

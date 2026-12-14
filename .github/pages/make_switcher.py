@@ -9,9 +9,10 @@ next to OUTPUT_DIR/<version>/:
   labelled unreleased, then the tags newest first. The newest published full
   release (a tag with no '-', so no alpha, beta or rc) is marked preferred,
   which drives the theme's banner on every other version.
-- The root copy: when the version being published is the newest full
-  release tag, its pages are copied to the root too, so unversioned links
-  such as /claude-sandbox/how-to/upgrade.html serve it with HTTP 200.
+- The root copy: when the version being published is the newest published
+  full release (the one marked preferred), its pages are copied to the root
+  too, so unversioned links such as /claude-sandbox/how-to/upgrade.html
+  serve it with HTTP 200. An older hotfix published later does not qualify.
 - index.html: only while no release is published, a redirect to main.
   After that the root index.html is the latest release's own.
 
@@ -126,7 +127,7 @@ def main(args: list[str] | None = None) -> None:
     text = json.dumps(switcher(versions, latest, base_url), indent=2) + "\n"
     out: Path = parsed.output_dir
     out.mkdir(parents=True, exist_ok=True)
-    if parsed.add and parsed.add == newest_release(tags):
+    if parsed.add and parsed.add == latest:
         copy_to_root(out, parsed.add, {*versions, "switcher.json", "404.html"})
         print(f"Copied {parsed.add} to the site root")
     elif latest is None:
