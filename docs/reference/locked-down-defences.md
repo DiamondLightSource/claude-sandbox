@@ -10,7 +10,7 @@ not a complete proof against every attack on that interface.
 |---|---|---|
 | Sandbox is actually entered | `IS_SANDBOX=1` sentinel | check 01 |
 | Setuid escalation blocked | `NO_NEW_PRIVS` (set by bwrap before exec) | check 02 |
-| Home credentials masked | `--tmpfs /root`, then selected agent state, shared skills, forge stores and tool data bound back | check 03 |
+| Home credentials masked | `--tmpfs /root`, then selected agent state, shared skills, GitHub and GitLab stores and tool data bound back | check 03 |
 | Host env vars scrubbed | `--clearenv` + explicit allow-list | checks 04, 05 |
 | Launching environment unreadable through `/proc` | bwrap itself started with an empty environment (`exec -c`) | check 25 |
 | No effective capabilities | `--cap-drop ALL` | check 06 |

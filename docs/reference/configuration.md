@@ -2,10 +2,10 @@
 
 The sandbox reads `/etc/claude-sandbox.conf` inside the container and
 `CLAUDE_SANDBOX_*` environment variables. Edit the file from a shell outside
-the agent. With the PyPI host launcher you can instead create
-`~/.config/claude-sandbox.conf` on the host; it is mounted read-only at that
-container path in every project container. See
-[Allow access to machines on your network](../how-to/network-egress-jail.md#the-same-setting-for-every-project-advanced).
+the agent. With the PyPI host launcher, a
+`~/.config/claude-sandbox.conf` on the host is copied to that path when each
+project container is created, in place of the image's defaults. See
+[Allow access to machines and devices on your network](../how-to/network-egress-jail.md#the-same-setting-for-every-project-advanced).
 
 `claude-sandbox` is one command in every context. On the host it launches
 project containers, and forwards helpers such as `verify`, `gh-auth` and
@@ -24,8 +24,8 @@ Edit it from a container terminal outside the agent: `claude-sandbox shell`
 with the prebuilt container, or an ordinary terminal in your own
 devcontainer. Edits apply to new agents. With the prebuilt container they
 last until the container is removed by `--recreate` or
-`claude-sandbox clean`; a host config mounted over the file makes it
-read-only. In your own devcontainer, rebuilds and reinstalls
+`claude-sandbox clean`; a new container starts again from the host config or
+the image's defaults. In your own devcontainer, rebuilds and reinstalls
 restore the shipped defaults; apply durable changes through
 [team setup](../how-to/sandbox-a-team-devcontainer.md).
 

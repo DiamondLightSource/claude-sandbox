@@ -88,14 +88,13 @@ want them to use the new version.
 
 ## How to expand the sandbox access
 
-The sandbox is closed by default. Some projects need a little more: a
-machine on Diamond's network, or a folder outside the project. You may add
-that access where a project needs it, but do it carefully and open as little
-as possible. An opening you add inside the container lasts until the
-container is recreated (or the devcontainer rebuilt), so you review it again
-each time.
+Out of the box, Claude can't reach Diamond's network (apart from GitLab) or
+any folder outside your project. If a project needs more, you can add it,
+but add only what that project needs.
 
-- [Allow access to machines on your network](../how-to/network-egress-jail.md):
-  let Claude reach a device or server by its IP address.
-- [Give the sandbox access to extra folders](../how-to/configure-workspace-scope.md):
-  let Claude read, or write to, a folder outside your project.
+To reach a machine or device by its IP address, see
+[Allow access to machines and devices on your network](../how-to/network-egress-jail.md).
+To read or write a folder outside the project, see
+[Give the sandbox access to extra folders](../how-to/configure-workspace-scope.md).
+Anything you add lasts until you recreate the container or rebuild the
+devcontainer.

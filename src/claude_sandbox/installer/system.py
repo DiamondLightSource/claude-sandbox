@@ -133,8 +133,9 @@ def probe_userns_or_refuse(options: Options, run: Run = subprocess.run) -> None:
 
 
 TUN_DOCS = (
-    "https://diamondlightsource.github.io/claude-sandbox/how-to/"
-    "network-egress-jail.html#set-up-the-jail-in-your-own-devcontainer"
+    "https://diamondlightsource.github.io/claude-sandbox/tutorials/"
+    "use-claude-sandbox-in-your-devcontainer.html"
+    "#give-the-container-the-network-device"
 )
 TUN_WARNING = f"""\
 claude-sandbox: WARNING — this container has no {config.TUN}.

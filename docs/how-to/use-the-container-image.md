@@ -46,7 +46,7 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-Recreation removes container-local packages, forge logins, edits to
+Recreation removes container-local packages, GitHub and GitLab logins, edits to
 `/etc/claude-sandbox.conf` and the project venv. Project files, shared agent settings and cached downloads survive.
 See [Upgrade](upgrade.md) for other installation routes and version pins.
 
@@ -68,7 +68,7 @@ Agent logins, memory and settings persist in the host's
 `CLAUDE_SANDBOX_SHARED_CONFIG` at container creation to use another directory.
 Each agent sees its own credential store.
 
-Forge tokens stay in the project container. Authenticate from that project's
+GitHub and GitLab tokens stay in the project container. Authenticate from that project's
 directory and repeat after recreation:
 
 ```bash
@@ -82,7 +82,7 @@ config, not its credentials or SSH settings.
 
 ## Tell containers apart
 
-Each project has its own container and forge logins. To show its tag in Claude,
+Each project has its own container and GitHub and GitLab logins. To show its tag in Claude,
 Pi and shell prompts:
 
 ```bash
@@ -106,8 +106,8 @@ scripts can rely on its status.
 The sandbox reads `/etc/claude-sandbox.conf` in the container. Edit it from
 `claude-sandbox shell`; edits apply to new agents and last until
 `--recreate`. To open the network to a machine, see
-[Allow access to machines on your network](network-egress-jail.md), which
-also covers a host-wide config file
+[Allow access to machines and devices on your network](network-egress-jail.md), which
+also covers a starting config kept on the host
 ([the defaults it must keep](network-egress-jail.md#the-same-setting-for-every-project-advanced)). To share more folders with agents, see
 [Give the sandbox access to extra folders](configure-workspace-scope.md).
 [Configuration](../reference/configuration.md) lists every key.

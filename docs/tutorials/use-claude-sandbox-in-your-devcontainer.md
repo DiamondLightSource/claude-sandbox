@@ -14,7 +14,9 @@ instead.
 
 Your devcontainer needs to:
 
-- be based on Debian or Ubuntu;
+- be based on Debian 13 or Ubuntu 24.04, or later (Debian 12's `passt` is too
+  old for the network jail, so use for example `node:22-trixie-slim`, not
+  `node:22-slim`);
 - run as root under rootless Podman, so root in the container is your own
   user on the host (rootful Docker is not supported);
 - have [uv](https://docs.astral.sh/uv/getting-started/installation/)
@@ -92,7 +94,7 @@ Each container still needs the `/dev/net/tun` device from step 1.
 ## Next steps
 
 - To let Claude push to GitHub or GitLab, see
-  [Authenticate with forges](../how-to/authenticate-with-forges.md).
+  [Log in to GitHub or GitLab](../how-to/authenticate-with-forges.md).
 - To upgrade, run `uvx claude-sandbox@latest install`; see
   [Upgrade](../how-to/upgrade.md#installed-into-your-own-devcontainer).
 - To use the devcontainer from a terminal without VS Code, see

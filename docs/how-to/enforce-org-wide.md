@@ -10,7 +10,7 @@ users start agents through the sandbox wrapper. See
 - Supply the required `/dev/net/tun` device and unprivileged user namespaces.
 - Place site configuration in `/etc/claude-sandbox.conf`, outside the writable
   workspace. Review each extra writable path and network exception.
-- Use project-scoped forge credentials and keep host credentials outside the
+- Use project-scoped GitHub and GitLab credentials and keep host credentials outside the
   project directory.
 - Run [verification](verify-the-sandbox.md) on each supported host setup.
 

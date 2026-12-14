@@ -26,7 +26,7 @@ the sandbox does not promise to contain kernel or device-driver exploits.
 ## What remains accessible
 
 The agent can read and change its workspace, use its own login credentials
-and any supplied forge tokens, and reach the internet. Tool caches, shared
+and any supplied GitHub or GitLab tokens, and reach the internet. Tool caches, shared
 skills and explicitly allowed paths, services and devices are also exposed.
 See [Deliberately exposed](../reference/deliberately-exposed.md) for the path list.
 
@@ -64,7 +64,7 @@ sibling checkouts readable too, including any secrets they contain.
 
 ## PAT hygiene: the soft underbelly
 
-An agent can use a forge token for anything its permissions allow. The sandbox
+An agent can use a GitHub or GitLab token for anything its permissions allow. The sandbox
 cannot distinguish an intended push from an unwanted one.
 
 Use a short-lived token restricted to the project, with only the permissions
@@ -72,8 +72,9 @@ needed. Omit workflow and administrative permissions unless the task requires
 them. The authentication helpers keep tokens out of shell history but do not
 enforce their scope.
 
-For sessions that need no forge access, set `no-forge` in the sandbox config.
-See [Authenticate with forges](../how-to/authenticate-with-forges.md) for token
+For sessions that need no GitHub or GitLab access, set `no-forge` in the
+sandbox config.
+See [Log in to GitHub or GitLab](../how-to/authenticate-with-forges.md) for token
 permissions and the no-push setup.
 
 ## The egress jail and the native sandbox

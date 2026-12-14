@@ -84,9 +84,9 @@ The Claude download dominates what remains, and every installation needs it.
 
 ## User state
 
-Each agent sees only its own state, plus the shared skills and forge stores.
+Each agent sees only its own state, plus the shared skills and GitHub and GitLab token stores.
 With `/user-terminal-config` mounted, agent state and shared skills persist
-across rebuilds; forge tokens remain container-local.
+across rebuilds; GitHub and GitLab tokens remain container-local.
 
 | Path | Installer behaviour |
 |---|---|

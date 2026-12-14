@@ -12,10 +12,10 @@ The package selects the matching image version. Existing project containers
 keep their old image until recreated, so repeat the second step in each
 project you want to update.
 
-Recreation removes the container's local packages, caches and forge logins.
+Recreation removes the container's local packages, caches and GitHub and GitLab logins.
 Project files and agent settings in `~/.config/terminal-config` survive.
 Exit active sessions before recreating, then
-[authenticate to forges](authenticate-with-forges.md) again if needed.
+[log in to GitHub or GitLab](authenticate-with-forges.md) again if needed.
 
 Check the installed launcher with `claude-sandbox --version`.
 For a fixed version, install with `uv tool install claude-sandbox==5.1.1`;
@@ -85,7 +85,7 @@ verifies the jail's route table, and also blocks Azure's WireServer
 A 5.0 launcher keeps reusing a project container made from a 4.x image, but
 warns each time that it still runs the 4.x bash sandbox without these
 fixes. Run `claude-sandbox --recreate` in each such project, then sign in
-to your forges again.
+to GitHub or GitLab again.
 
 If your devcontainer puts its venv first on PATH, append it instead
 (`PATH=$PATH:/path/to/venv/bin`), so nothing a session leaves there shadows a

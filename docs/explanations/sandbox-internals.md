@@ -42,7 +42,7 @@ follow the masks it reaches through.
 ## The XDG split: data bulk-bound, config strict-allowlist
 
 The wrapper covers `$HOME` with an empty tmpfs, then restores selected paths.
-Under `.config`, only the forge stores `gh` and `glab-cli` are restored;
+Under `.config`, only the GitHub and GitLab stores `gh` and `glab-cli` are restored;
 `no-forge` omits those too. New credential stores under `.config` therefore
 remain hidden without changes to the wrapper.
 
@@ -99,7 +99,7 @@ and verification check 22 asserts the binds.
 
 The wrapper sets `GIT_CONFIG_GLOBAL=/etc/claude-gitconfig` and
 `GIT_CONFIG_SYSTEM=/dev/null`. The curated config supplies Git identity,
-HTTPS rewrites and forge credential helpers.
+HTTPS rewrites and GitHub and GitLab credential helpers.
 
 The outer `/etc/gitconfig` remains readable. Tools such as pre-commit that
 scrub `GIT_*` variables can still use it; masking it broke those tools.

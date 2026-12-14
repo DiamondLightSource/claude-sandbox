@@ -44,9 +44,9 @@ The container filesystem starts read-only. Empty temporary filesystems cover
 binds back the workspace, the selected agent's state, shared skills, tool data
 and configured extra paths.
 
-Each agent sees its own login store. Forge tokens are deliberately available
-unless `no-forge` is set. Other home-directory credentials, including SSH keys,
-remain hidden. The exact paths are in
+Each agent sees its own login store. GitHub and GitLab tokens are deliberately
+available unless `no-forge` is set. Other home-directory credentials,
+including SSH keys, remain hidden. The exact paths are in
 [Deliberately exposed](../reference/deliberately-exposed.md); the bind rationale
 is in [Sandbox internals](sandbox-internals.md).
 

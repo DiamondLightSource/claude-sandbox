@@ -1,6 +1,6 @@
-# Authenticate with forges
+# Log in to GitHub or GitLab
 
-Give the agent a project-scoped token when it needs to push or use forge APIs.
+Give the agent a project-scoped token when it needs to push or use the GitHub or GitLab API.
 
 ## Authenticate
 
@@ -15,9 +15,11 @@ The helpers prompt for a token without placing it in shell history.
 The host launcher runs them inside the project's container. Inside an agent
 session they refuse, because the agent shares that terminal.
 
-:::{note} DLS: Diamond GitLab
+:::{admonition} DLS: Diamond GitLab
+:class: note
+
 Use `claude-sandbox glab-auth` with no hostname for `gitlab.diamond.ac.uk`.
-The shipped network config already allows its IP. Other internal forges need
+The shipped network config already allows its IP. Other internal GitLab servers need
 an [allow-ip entry](network-egress-jail.md#allow-a-machines-ip-address).
 :::
 
@@ -100,11 +102,10 @@ The helpers do not enforce token permissions.
 
 ## Run without push access
 
-When the agent does not need forge access, omit the token stores and
+When the agent does not need GitHub or GitLab access, omit the token stores and
 credential helpers, named GitHub tokens included. Add this line to
 `/etc/claude-sandbox.conf` from `claude-sandbox shell`, or from a terminal in
-your own devcontainer, and start a new agent. If you mount a host config
-over it, add the line to that file instead:
+your own devcontainer, and start a new agent:
 
 ```ini
 no-forge
@@ -117,7 +118,7 @@ CLAUDE_SANDBOX_NO_FORGE=1 claude-sandbox
 ```
 
 For an existing container, add `--recreate` to apply a changed environment
-variable. Recreation removes container-local packages and forge logins.
+variable. Recreation removes container-local packages and GitHub and GitLab logins.
 
 In your own devcontainer, set `CLAUDE_SANDBOX_NO_FORGE=1` in the launching
 terminal or `remoteEnv`, or add `no-forge` to `/etc/claude-sandbox.conf`.
