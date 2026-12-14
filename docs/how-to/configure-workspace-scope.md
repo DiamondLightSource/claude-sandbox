@@ -1,16 +1,11 @@
 # Give the sandbox access to extra folders
 
-An agent can **read** everything the container can see, except your home
-directory. The sandbox replaces that with an empty one and brings back only
-the agent's own state, tool caches and forge tokens (listed in
-[Deliberately exposed](../reference/deliberately-exposed.md)). Apart from
-those, it can **write** only to the folder it starts in, plus any
-`allow-write` paths in `/etc/claude-sandbox.conf`.
+An agent can **read** anything in the container except your home directory,
+but can **write** only to the folder it starts in and any `allow-write`
+paths. Additional folders you mount into the container are readable by
+every agent, so mount only what the project needs.
 
-So mounting a folder into the container is itself a grant: once it is
-there, every agent can read it. Mount only what the project needs.
-
-## With the prebuilt container
+## If you start Claude with `claude-sandbox`
 
 Add folders from the host, in the project folder:
 
@@ -65,7 +60,7 @@ An automount point that is mounted read-write, at or under a `--mount-rw` (or
 `allow-write`) path, is allowed: you asked for that tree to be writable. The
 project directory does not count.
 
-## In your own devcontainer
+## If you use a devcontainer
 
 Mount the folder in `devcontainer.json` as you normally would, outside the
 container's home directory (which the sandbox hides); agents can then read
@@ -89,8 +84,8 @@ whole folder writable instead of only the one the agent starts in.
 :::{warning}
 This lets every agent write to every project under that folder, including
 their Git hooks and settings. Prefer one `allow-write` line per folder you
-need. With the prebuilt container it can only widen within paths the
-container already has writable.
+need. If you start Claude with `claude-sandbox`, it can only widen within
+paths the container already has writable.
 :::
 
 ## Sockets grant access to services

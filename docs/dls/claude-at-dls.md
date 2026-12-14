@@ -23,6 +23,11 @@ workstation:
 - It cannot reach machines on Diamond's internal network, apart from Diamond
   GitLab, unless you allow them.
 
+`claude-sandbox` creates a container for each project folder: a small,
+separate Linux system that holds your project and the tools Claude uses.
+Claude runs inside it, in a further locked-down sandbox. `claude-sandbox shell`
+gives you a terminal in the container, outside Claude's sandbox.
+
 Claude can still read and change everything in your project, use the
 internet, and use its own login and any GitHub or GitLab token you give it.
 So keep secrets out of the project folder, and still review what Claude does:
@@ -81,8 +86,9 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-This rebuilds the sandbox: anything you installed inside it, your GitHub
-or GitLab logins and any access you added to it are lost; your project files and Claude settings are kept.
+This recreates the container: anything you installed inside it, your GitHub
+or GitLab logins and any access you added to it are lost; your project files
+and Claude settings are kept.
 Run `claude-sandbox --recreate` in each of your other projects too when you
 want them to use the new version.
 

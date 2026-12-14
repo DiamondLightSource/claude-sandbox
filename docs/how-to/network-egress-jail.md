@@ -4,13 +4,13 @@ Agents can reach the internet, but not machines on your local network.
 Ordinary shells in the container aren't restricted; only agents are.
 
 To let agents reach one machine, allow its IP address. The steps are the same
-for the prebuilt container and your own devcontainer.
+whether you start Claude with `claude-sandbox` or use a devcontainer.
 
 ## Allow a machine's IP address
 
-1. Open a shell outside the agent. With the prebuilt container, run
-   `claude-sandbox shell` in the project folder. In your own devcontainer,
-   open an ordinary VS Code terminal.
+1. Open a shell outside the agent. If you start Claude with
+   `claude-sandbox`, run `claude-sandbox shell` in the project folder. If you
+   use a devcontainer, open an ordinary VS Code terminal.
 2. Open the config in an editor, for example `vim /etc/claude-sandbox.conf`,
    and add one line per machine, with a bare IP address (no `/24` or other
    range):
@@ -23,10 +23,11 @@ for the prebuilt container and your own devcontainer.
 
 The agent cannot change this file itself: it is read-only inside the sandbox.
 
-Your edit lasts until the container is recreated: with the prebuilt
-container, by `claude-sandbox --recreate` or `claude-sandbox clean`; with your
-own devcontainer, by a rebuild. Then the file returns to the shipped
-defaults, and you add the line again if the project still needs it.
+Your edit lasts until the container is replaced: by
+`claude-sandbox --recreate` or `claude-sandbox clean` if you start Claude with
+`claude-sandbox`, or by a rebuild if you use a devcontainer. Then the file
+goes back to its starting config, and you add the line again if the project
+still needs it.
 
 :::{warning}
 An `allow-ip` line opens the whole machine to the agent, not just one
@@ -44,7 +45,7 @@ Authentication alone does not make a blocked internal IP reachable.
 
 ### The same setting for every project (advanced)
 
-With the prebuilt container you can also keep a starting config in
+If you start Claude with `claude-sandbox`, you can also keep a starting config in
 `~/.config/claude-sandbox.conf` on the host. Each new project container
 copies it to `/etc/claude-sandbox.conf` when it is created, in place of the
 image's defaults. You can still edit the copy from `claude-sandbox shell` as
