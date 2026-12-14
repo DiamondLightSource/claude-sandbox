@@ -14,8 +14,9 @@ for the prebuilt container and your own devcontainer.
 1. Open a shell outside the agent. With the prebuilt container, run
    `claude-sandbox shell` in the project folder. In your own devcontainer,
    open an ordinary VS Code terminal.
-2. Add one line per machine to `/etc/claude-sandbox.conf`, with a bare IP
-   address (no `/24` or other range):
+2. Open the config in an editor, for example `vim /etc/claude-sandbox.conf`,
+   and add one line per machine, with a bare IP address (no `/24` or other
+   range):
 
    ```ini
    allow-ip = 172.23.1.3
@@ -25,9 +26,10 @@ for the prebuilt container and your own devcontainer.
 
 The agent cannot change this file itself: it is read-only inside the sandbox.
 
-Your edit lasts until the container is recreated with `--recreate` (prebuilt
-container) or the devcontainer is rebuilt. Then the file returns to the
-shipped defaults, and you add the line again if the project still needs it.
+Your edit lasts until the container is recreated: with the prebuilt
+container, by `claude-sandbox --recreate` or `claude-sandbox clean`; with your
+own devcontainer, by a rebuild. Then the file returns to the shipped
+defaults, and you add the line again if the project still needs it.
 
 :::{warning}
 An `allow-ip` line opens the whole machine to the agent, not just one
@@ -46,13 +48,26 @@ Authentication alone does not make a blocked internal IP reachable.
 With the prebuilt container you can instead keep the config in
 `~/.config/claude-sandbox.conf` on the host. The launcher mounts it read-only
 at `/etc/claude-sandbox.conf` in **every** project container, so it is a
-baseline for all your projects. It replaces the image's defaults, so copy the
-ones you need into it (see [Configuration](../reference/configuration.md)).
+baseline for all your projects. Set `CLAUDE_SANDBOX_CONF` on the host to use
+a different file.
+
+The file replaces the image's defaults. The easiest start is a copy of the
+container's `/etc/claude-sandbox.conf`. Keep at least the shipped lines you
+need:
+
+```ini
+allow-write = /cache
+allow-ip = 172.23.143.237   # Diamond GitLab
+local-model-port = 1920
+```
+
 While it is mounted, `/etc/claude-sandbox.conf` is read-only in the container
 too, and edits from `claude-sandbox shell` fail: use one route or the other.
-
 Anything you add there is open in every project, so add to it sparingly.
-Recreate existing containers after creating the file.
+
+Recreate existing containers after creating the file. Later edits apply on
+the next agent launch; recreate if your editor replaces the mounted file.
+See [Configuration](../reference/configuration.md) for all keys.
 
 ## Reach services on the host's loopback
 

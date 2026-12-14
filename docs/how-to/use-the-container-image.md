@@ -46,8 +46,8 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-Recreation removes container-local packages, forge logins and the project
-venv. Project files, shared agent settings and cached downloads survive.
+Recreation removes container-local packages, forge logins, edits to
+`/etc/claude-sandbox.conf` and the project venv. Project files, shared agent settings and cached downloads survive.
 See [Upgrade](upgrade.md) for other installation routes and version pins.
 
 To remove old project containers:
@@ -107,7 +107,8 @@ The sandbox reads `/etc/claude-sandbox.conf` in the container. Edit it from
 `claude-sandbox shell`; edits apply to new agents and last until
 `--recreate`. To open the network to a machine, see
 [Allow access to machines on your network](network-egress-jail.md), which
-also covers a host-wide config file. To share more folders with agents, see
+also covers a host-wide config file
+([the defaults it must keep](network-egress-jail.md#the-same-setting-for-every-project-advanced)). To share more folders with agents, see
 [Give the sandbox access to extra folders](configure-workspace-scope.md).
 [Configuration](../reference/configuration.md) lists every key.
 

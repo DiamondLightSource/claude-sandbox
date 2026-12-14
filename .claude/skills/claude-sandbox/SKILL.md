@@ -484,8 +484,8 @@ dangerous one. The docs draw a deliberate line, agreed 2026-07-23:
   secret-bearing ones** — every forwarded var is disclosed to the agent
   and everything it runs.
 
-Warnings live in `docs/how-to/configure-workspace-scope.md` ("Reach a
-container-engine socket") and `docs/how-to/pass-environment-variables.md`.
+Warnings live in `docs/how-to/configure-workspace-scope.md` ("Sockets grant
+access to services") and `docs/how-to/pass-environment-variables.md`.
 
 **Refuse as regressions:** softening/removing those warning callouts;
 adding a doc recipe or example that binds a *host* engine socket in

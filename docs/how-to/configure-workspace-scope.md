@@ -31,8 +31,9 @@ parent mount until recreated; `--no-peers` explicitly selects the new
 default.
 
 Mounts are fixed when the container is created, so changing them needs
-`--recreate`. Recreating removes packages you installed in the container and
-your GitHub or GitLab logins; project files, agent settings and cached
+`--recreate`. Recreating removes packages you installed in the container,
+your GitHub or GitLab logins and your edits to `/etc/claude-sandbox.conf`;
+project files, agent settings and cached
 downloads are kept.
 
 ### Automounted trees

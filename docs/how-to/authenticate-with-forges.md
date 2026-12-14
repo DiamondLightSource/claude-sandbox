@@ -101,8 +101,9 @@ The helpers do not enforce token permissions.
 ## Run without push access
 
 When the agent does not need forge access, omit the token stores and
-credential helpers, named GitHub tokens included. With the PyPI launcher,
-add this to the [host config](use-the-container-image.md#configure-the-sandbox):
+credential helpers, named GitHub tokens included. Add this line to
+`/etc/claude-sandbox.conf` from `claude-sandbox shell`, or from a terminal in
+your own devcontainer, and start a new agent:
 
 ```ini
 no-forge

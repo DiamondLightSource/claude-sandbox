@@ -81,11 +81,10 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-This rebuilds the sandbox: anything you installed inside it and your GitHub
-or GitLab logins are lost; your project files and Claude settings are kept.
+This rebuilds the sandbox: anything you installed inside it, your GitHub
+or GitLab logins and any access you added to it are lost; your project files and Claude settings are kept.
 Run `claude-sandbox --recreate` in each of your other projects too when you
 want them to use the new version.
-
 
 ## How to expand the sandbox access
 
