@@ -16,14 +16,12 @@ from typing import TextIO
 from . import system
 from .actions import Warn, apply
 from .steps import (
-    CONF,
     LIBEXEC,
     STEPS,
     Layout,
     Options,
     check_shadow,
-    is_mount,
-    plan_conf,
+    plan_conf_seed,
     plan_cred_dirs,
     plan_shared_links,
 )
@@ -75,14 +73,13 @@ def container_start(
 ) -> None:
     """What the published image's entrypoint redoes at each start, where the
     runtime mounts are: the shared-config links, the credential directories,
-    and the conf, unless the operator mounted their own over it. Then the
+    and the conf, seeded once per container (``plan_conf_seed``). Then the
     warning the image build could not give, if the container has no tun."""
     old = os.umask(0o022)
     try:
         apply(plan_shared_links(layout, options), err)
         apply(plan_cred_dirs(layout, options), err)
-        if not is_mount(str(layout.system(CONF))):
-            apply(plan_conf(layout, options), err)
+        apply(plan_conf_seed(layout, options), err)
     finally:
         os.umask(old)
     system.warn_if_no_tun(layout, options, err or sys.stderr)

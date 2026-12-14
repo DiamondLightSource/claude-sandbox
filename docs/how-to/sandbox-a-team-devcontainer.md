@@ -37,7 +37,7 @@ For login persistence, add the
 [terminal-config mount](../tutorials/set-up-a-devcontainer.md#persist-agent-logins).
 Without uv, use the [clone fallback](install-without-uv.md).
 To push to GitHub or GitLab, see
-[Authenticate with forges](authenticate-with-forges.md).
+[Log in to GitHub or GitLab](authenticate-with-forges.md).
 
 ## Team configuration
 

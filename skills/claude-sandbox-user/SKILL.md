@@ -60,7 +60,8 @@ there they can:
 - start VS Code with the `code` shim, when the vscode-headless install
   script has written it.
 
-Anything installed there, and every forge login, is lost when the user runs
+Anything installed there, every forge login and every edit to
+`/etc/claude-sandbox.conf` is lost when the user runs
 `claude-sandbox --recreate` or `claude-sandbox clean`. Project files,
 `/cache` and agent settings survive. A tool that was present last session
 and is gone now usually means the container was recreated. That is normal,

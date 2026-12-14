@@ -46,8 +46,8 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-Recreation removes container-local packages, forge logins and the project
-venv. Project files, shared agent settings and cached downloads survive.
+Recreation removes container-local packages, GitHub and GitLab logins, edits to
+`/etc/claude-sandbox.conf` and the project venv. Project files, shared agent settings and cached downloads survive.
 See [Upgrade](upgrade.md) for other installation routes and version pins.
 
 To remove old project containers:
@@ -68,7 +68,7 @@ Agent logins, memory and settings persist in the host's
 `CLAUDE_SANDBOX_SHARED_CONFIG` at container creation to use another directory.
 Each agent sees its own credential store.
 
-Forge tokens stay in the project container. Authenticate from that project's
+GitHub and GitLab tokens stay in the project container. Authenticate from that project's
 directory and repeat after recreation:
 
 ```bash
@@ -82,7 +82,7 @@ config, not its credentials or SSH settings.
 
 ## Tell containers apart
 
-Each project has its own container and forge logins. To show its tag in Claude,
+Each project has its own container and GitHub and GitLab logins. To show its tag in Claude,
 Pi and shell prompts:
 
 ```bash
@@ -103,66 +103,24 @@ scripts can rely on its status.
 
 ## Configure the sandbox
 
-Create `~/.config/claude-sandbox.conf` on the host, or set
-`CLAUDE_SANDBOX_CONF` to another file. It replaces the image's config and is
-mounted read-only at `/etc/claude-sandbox.conf`. Retain defaults you need:
-
-```ini
-allow-write = /cache
-allow-ip = 172.23.143.237   # Diamond GitLab
-local-model-port = 1920
-```
-
-Recreate an existing container when first adding the file. In-place edits
-apply on the next agent launch; recreate if your editor replaces the mounted
-file. See [Configuration](../reference/configuration.md) for all keys and
-[network access](network-egress-jail.md) for IP and port exceptions.
+The sandbox reads `/etc/claude-sandbox.conf` in the container. Edit it from
+`claude-sandbox shell`; edits apply to new agents and last until
+`--recreate`. To open the network to a machine, see
+[Allow access to machines and devices on your network](network-egress-jail.md), which
+also covers a starting config kept on the host
+([the defaults it must keep](network-egress-jail.md#the-same-setting-for-every-project-advanced)). To share more folders with agents, see
+[Give the sandbox access to extra folders](configure-workspace-scope.md).
+[Configuration](../reference/configuration.md) lists every key.
 
 Mounts, devices, network mode and forwarded `CLAUDE_SANDBOX_*` variables are
 fixed at container creation. Include `--recreate` when changing them.
 
 ## Extra paths
 
-The project is mounted read-write; each agent's writable root is the directory
-it starts in. Add specific paths from the host:
-
-```bash
-claude-sandbox --mount ~/src/shared-lib       # read-only
-claude-sandbox --mount-rw ~/src/other-repo    # writable in container and sandbox
-claude-sandbox --recreate --peers            # mount the project's parent
-```
-
-`--peers` lets you enter sibling projects from a container shell and launch
-agents there. Each agent can read the siblings, including their secrets,
-but its writable root remains its launch directory. The parent mount is
-skipped when it would expose your home directory.
-
-Peers are off by default. Containers created by 4.4.0 retain its old default
-parent mount until recreated; `--no-peers` explicitly selects the new default.
-These options do not change mounts in your own devcontainer.
-
-`workspace-root` can widen the sandbox's writable area only within paths the
-container already has writable.
-
-### Automounted trees
-
-Agents refuse to start when an automount point (an `autofs` mount, such as
-`/dls` or `/dls_sw` at DLS) is visible inside the sandbox. A share the
-automounter mounts there later arrives writable, even through a read-only
-bind, so `--mount /dls` would let the agent write to beamline storage.
-Instead, mount the subfolder you need rather than a folder above the
-automount points:
-
-```bash
-claude-sandbox --recreate --mount /dls/i15/data/2026    # not --mount /dls
-```
-
-If the automount point is your project's parent, mounted by `--peers`,
-recreate with `--no-peers`.
-
-An automount point that is mounted read-write, at or under a `--mount-rw` (or
-`allow-write`) path, is allowed: you asked for that tree to be writable. The
-project directory does not count.
+The project is mounted read-write. `--mount`, `--mount-rw` and `--peers` add
+more folders; see
+[Give the sandbox access to extra folders](configure-workspace-scope.md),
+which also explains why mounting `/dls` is refused.
 
 ## Devices
 

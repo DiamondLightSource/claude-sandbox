@@ -22,7 +22,9 @@ The model API defaults to `http://127.0.0.1:1920/v1`.
 See [lllm2's tutorial](https://gilesknap.github.io/lllm2/tutorials/installation.html)
 for model selection and engine setup.
 
-:::{warning} DLS: put model downloads on scratch
+:::{admonition} DLS: put model downloads on scratch
+:class: warning
+
 Model files can fill your home quota. Before downloading, create a scratch
 directory and link it at lllm2's default model location:
 
@@ -47,7 +49,9 @@ cd /path/to/my-project
 claude-sandbox pi
 ```
 
-:::{note} DLS module setup
+:::{admonition} DLS module setup
+:class: note
+
 `module load uv` makes uv available on DLS workstations. Elsewhere, install
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and skip that line.
 :::
@@ -68,9 +72,8 @@ on the model and its chat template.
 
 Skip this if you use lllm2 with its default port.
 
-Set `local-model-port` in your
-[host config](use-the-container-image.md#configure-the-sandbox), or in
-`/etc/claude-sandbox.conf` for your own devcontainer:
+Set `local-model-port` in `/etc/claude-sandbox.conf`, from a shell outside
+the agent (see [container configuration](use-the-container-image.md#configure-the-sandbox)):
 
 ```ini
 local-model-port = 1920

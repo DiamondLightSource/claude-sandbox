@@ -24,11 +24,13 @@ configure_container_git "${HOME:-/root}/.gitconfig-host" "${HOME:-/root}/.gitcon
 # launcher mounts a shared host dir at /user-terminal-config. No-op when
 # absent — but then ~/.claude dies with the container, and the shadow's
 # persistence check warns loudly about exactly that. Then the credential
-# directories, and the conf: /etc/claude-sandbox.conf is re-stamped from the
-# baked clone unless the operator mounted their own over it (a read-only
-# bind, which must win and would EROFS the copy anyway). A mounted conf
-# still satisfies Invariant 4: it sits at /etc, read-only, outside the
-# sandbox rw set.
+# directories, and the conf: /etc/claude-sandbox.conf is seeded once per
+# container, at its first start, from the host file the launcher mounts
+# read-only at /etc/claude-sandbox.conf.host, else from the baked clone.
+# Later starts leave it alone, so an edit made from the unsandboxed
+# container shell lasts until --recreate. A conf an older launcher mounted
+# over /etc/claude-sandbox.conf is left as it is. Invariant 4 holds: the
+# conf sits at /etc, root-editable here, read-only to the jail.
 "${INSTALLER[@]}" --container-start
 
 # First use of an empty share leaves ~/.claude.json as a zero-length

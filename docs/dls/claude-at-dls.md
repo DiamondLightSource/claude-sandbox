@@ -23,11 +23,16 @@ workstation:
 - It cannot reach machines on Diamond's internal network, apart from Diamond
   GitLab, unless you allow them.
 
+`claude-sandbox` creates a container for each project folder: a small,
+separate Linux system that holds your project and the tools Claude uses.
+Claude runs inside it, in a further locked-down sandbox. `claude-sandbox shell`
+gives you a terminal in the container, outside Claude's sandbox.
+
 Claude can still read and change everything in your project, use the
 internet, and use its own login and any GitHub or GitLab token you give it.
-So keep secrets out of the project folder, and still review what Claude does:
-the sandbox limits the damage it can do, but it doesn't make every action
-safe.
+So keep secrets out of the project folder, and still be aware of what Claude
+does: the sandbox limits the damage it can do, but it doesn't make every
+action safe.
 
 The [threat model](../explanations/threat-model.md) explains what the sandbox
 protects against, and why, in more detail.
@@ -81,8 +86,21 @@ uv tool upgrade claude-sandbox
 claude-sandbox --recreate
 ```
 
-This rebuilds the sandbox: anything you installed inside it and your GitHub
-or GitLab logins are lost; your project files and Claude settings are kept.
+This recreates the container: anything you installed inside it, your GitHub
+or GitLab logins and any access you added to it are lost; your project files
+and Claude settings are kept.
 Run `claude-sandbox --recreate` in each of your other projects too when you
 want them to use the new version.
 
+## How to expand the sandbox access
+
+Out of the box, Claude can't reach Diamond's network (apart from GitLab) or
+any folder outside your project. If a project needs more, you can add it,
+but add only what that project needs.
+
+To reach a machine or device by its IP address, see
+[Allow access to machines and devices on your network](../how-to/network-egress-jail.md).
+To read or write a folder outside the project, see
+[Give the sandbox access to extra folders](../how-to/configure-workspace-scope.md).
+Anything you add lasts until you recreate the container or rebuild the
+devcontainer.

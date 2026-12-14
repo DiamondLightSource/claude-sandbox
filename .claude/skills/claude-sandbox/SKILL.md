@@ -367,8 +367,9 @@ extension. Fix: `--no-chrome` injection in the claude profile
 The shadow reads its config from `/etc/claude-sandbox.conf`
 (`config.CONFIG_PATH`), placed by the installer (`steps.plan_conf`) from
 the clone's `.devcontainer/claude-sandbox.conf` and re-stamped on every
-rebuild via postCreate (and by the image's entrypoint, unless a conf is
-mounted over it). It is NOT read from
+rebuild via postCreate. In the image it is seeded once per container, from
+the launcher's host file or the shipped default, so root's in-container
+edits last until `--recreate` (`claude-sandbox-container` skill). It is NOT read from
 `$PWD/.devcontainer/claude-sandbox.conf`.
 
 Two reasons, one load-bearing for the threat model:
@@ -484,8 +485,8 @@ dangerous one. The docs draw a deliberate line, agreed 2026-07-23:
   secret-bearing ones** — every forwarded var is disclosed to the agent
   and everything it runs.
 
-Warnings live in `docs/how-to/configure-workspace-scope.md` ("Reach a
-container-engine socket") and `docs/how-to/pass-environment-variables.md`.
+Warnings live in `docs/how-to/configure-workspace-scope.md` ("Expose a Unix
+socket") and `docs/how-to/pass-environment-variables.md`.
 
 **Refuse as regressions:** softening/removing those warning callouts;
 adding a doc recipe or example that binds a *host* engine socket in
@@ -702,7 +703,7 @@ The image `ghcr.io/diamondlightsource/claude-sandbox` + the host launcher
 (`uvx claude-sandbox`, `src/claude_sandbox/host/`) is the third consumer
 after dogfood and guest. Its design decisions (the image build runs the
 same installer, entrypoint re-runs, PAT scoping via named containers,
-ro-mounted conf, notify-only launcher versioning, parked issues) live in
+the conf seeded once per container, notify-only launcher versioning, parked issues) live in
 the **`claude-sandbox-container` skill** — split out so they load only on
 image/launcher topics. Touch the root `Dockerfile`, `container/*`,
 `src/claude_sandbox/host/`, or `.github/workflows/container.yml` → read

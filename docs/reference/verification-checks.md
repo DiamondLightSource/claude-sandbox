@@ -14,7 +14,7 @@ installed under `/usr/libexec/claude-sandbox/`. Detailed rationale lives in
 |---|---|
 | 01 | `IS_SANDBOX=1` is set; a launch marker, not independent proof of isolation |
 | 02 | `NoNewPrivs: 1` prevents setuid escalation |
-| 03 | Home holds nothing from outside but allowed entries, the running agent's own state and shared skills; `.config` contains only forge stores and `.agents` only `skills`, whoever wrote there |
+| 03 | Home holds nothing from outside but allowed entries, the running agent's own state and shared skills; `.config` contains only the GitHub and GitLab stores and `.agents` only `skills`, whoever wrote there |
 | 04 | `GH_TOKEN` and `OPENAI_API_KEY` are empty |
 | 05 | `DISPLAY` is empty |
 | 06 | Effective capabilities (`CapEff`) are zero |

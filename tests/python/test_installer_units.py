@@ -2,6 +2,7 @@
 builds, ownership, and failures part-way through a write."""
 
 import errno
+import io
 import os
 import shutil
 from pathlib import Path
@@ -48,6 +49,53 @@ def test_a_mounted_config_is_left_as_it_is(
         " leaving as-is (assumed already shared)."
     )
     assert steps.plan_shared_links(lay, steps.Options("1", image_build=True)) == []
+
+
+def test_container_start_seeds_the_config_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from claude_sandbox.installer import container_start
+
+    repo = Path(__file__).resolve().parents[2]
+    shipped = (repo / ".devcontainer/claude-sandbox.conf").read_bytes()
+    lay = layout(tmp_path, repo)
+    conf, host = lay.system(steps.CONF), lay.system(steps.CONF_HOST)
+    marker = lay.system(steps.CONF_SEEDED)
+
+    def start() -> None:
+        container_start(lay, steps.Options("1"), io.StringIO())
+
+    # The image's baked conf is replaced at the first start by the host seed.
+    conf.parent.mkdir(parents=True)
+    conf.write_bytes(shipped)
+    host.write_text("allow-ip = 192.0.2.1\n")
+    start()
+    assert conf.read_text() == "allow-ip = 192.0.2.1\n" and marker.is_file()
+    # An edit in the container survives later starts, even if the seed changes.
+    conf.write_text("allow-ip = 192.0.2.2\n")
+    host.write_text("allow-ip = 192.0.2.3\n")
+    start()
+    assert conf.read_text() == "allow-ip = 192.0.2.2\n"
+    # A deleted conf is seeded again by the same rule.
+    conf.unlink()
+    start()
+    assert conf.read_text() == "allow-ip = 192.0.2.3\n"
+    # No host seed: the shipped default.
+    conf.unlink()
+    host.unlink()
+    start()
+    assert conf.read_bytes() == shipped
+    # A conf an older launcher mounted over /etc is read-only: left alone.
+    marker.unlink()
+    conf.write_text("mounted\n")
+    host.write_text("seed\n")
+
+    def mounted(path: str) -> bool:
+        return path == str(conf)
+
+    monkeypatch.setattr(steps, "is_mount", mounted)
+    start()
+    assert conf.read_text() == "mounted\n" and not marker.exists()
 
 
 def test_a_missing_source_file_stops_the_install(tmp_path: Path) -> None:

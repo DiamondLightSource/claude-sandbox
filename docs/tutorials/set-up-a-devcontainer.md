@@ -59,12 +59,14 @@ container mounts it. Preserve any existing commands and mounts.
 Rebuild and run `uvx claude-sandbox install` (or let postCreate do it).
 The installer links agent state into the shared directory, so login and
 memory survive rebuilds and follow you across containers using the same mount.
-Forge tokens remain container-local.
+GitHub and GitLab tokens remain container-local.
 
 For a different mount target, set `CLAUDE_SHARED_CONFIG` to that path before
 running the installer.
 
-:::{note} DLS python-copier-template projects
+:::{admonition} DLS python-copier-template projects
+:class: note
+
 These devcontainers already create and mount the terminal-config directory.
 No additional persistence configuration is needed.
 :::
@@ -82,7 +84,9 @@ devcontainer exec --workspace-folder . bash
 Inside the container, run `uvx claude-sandbox install` if postCreate has not
 already installed it, then `claude`.
 
-:::{note} DLS: install the CLI and select Podman
+:::{admonition} DLS: install the CLI and select Podman
+:class: note
+
 On the host, load Node if needed, install the CLI under your account, and
 select Podman before running the commands above:
 
@@ -97,7 +101,9 @@ Ensure `~/.local/bin` is on PATH. See also
 [Using the devcontainer CLI](https://epics-containers.github.io/main/how-to/own_tools.html#using-the-devcontainer-cli).
 :::
 
-:::{warning} DLS: rootless Podman UID remapping
+:::{admonition} DLS: rootless Podman UID remapping
+:class: warning
+
 If container startup fails during UID remapping, add
 `"updateRemoteUserUid": false` to `devcontainer.json`, then retry.
 :::

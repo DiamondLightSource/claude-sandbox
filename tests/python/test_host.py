@@ -231,7 +231,7 @@ def test_create_argv(
         "-e DISPLAY=:1",
         f"{home}/.cache/claude-sandbox/xauthority:/root/.Xauthority:ro",
         f"{home}/.gitconfig:/root/.gitconfig-host:ro",
-        f"{home}/sandbox.conf:/etc/claude-sandbox.conf:ro",
+        f"{home}/sandbox.conf:/etc/claude-sandbox.conf.host:ro",
         "--mount type=bind,src=/r,dst=/r,ro,bind-propagation=slave",
         "-e CLAUDE_SANDBOX_ALLOW_WRITE=/srv\n/w",
         "-e CLAUDE_SANDBOX_EGRESS_JAIL=0",

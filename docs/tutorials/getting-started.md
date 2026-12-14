@@ -20,9 +20,11 @@ It should print `true`. Rootless Docker is untested; use Podman.
 
 In a host terminal, outside any container:
 
-:::{note} DLS workstations
+:::{admonition} DLS workstations
+:class: note
+
 If uv is not on PATH, run `module load uv` in the host terminal first.
-For DLS policy and forge access, see [Claude Code at DLS](../dls/claude-at-dls.md).
+For DLS policy and GitHub or GitLab access, see [Claude Code at DLS](../dls/claude-at-dls.md).
 :::
 
 ```bash
@@ -63,10 +65,10 @@ See [Verify the sandbox](../how-to/verify-the-sandbox.md) to interpret results.
 
 Run `claude-sandbox` from the same project to start another session in its
 existing container. Agent login and memory are shared through
-`~/.config/terminal-config`; forge tokens stay in the project container.
+`~/.config/terminal-config`; GitHub and GitLab tokens stay in the project container.
 
 - To use another agent: `claude-sandbox codex` or `claude-sandbox pi`.
-- To enable push access: [Authenticate with forges](../how-to/authenticate-with-forges.md).
+- To enable push access: [Log in to GitHub or GitLab](../how-to/authenticate-with-forges.md).
 - To update: [Upgrade claude-sandbox](../how-to/upgrade.md).
 - For mounts, configuration and toolchains: [Use the container image](../how-to/use-the-container-image.md).
 
