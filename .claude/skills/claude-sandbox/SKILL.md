@@ -367,8 +367,9 @@ extension. Fix: `--no-chrome` injection in the claude profile
 The shadow reads its config from `/etc/claude-sandbox.conf`
 (`config.CONFIG_PATH`), placed by the installer (`steps.plan_conf`) from
 the clone's `.devcontainer/claude-sandbox.conf` and re-stamped on every
-rebuild via postCreate (the image's entrypoint stamps it only when it is
-missing, so in-container edits last until `--recreate`). It is NOT read from
+rebuild via postCreate. In the image it is seeded once per container, from
+the launcher's host file or the shipped default, so root's in-container
+edits last until `--recreate` (`claude-sandbox-container` skill). It is NOT read from
 `$PWD/.devcontainer/claude-sandbox.conf`.
 
 Two reasons, one load-bearing for the threat model:
@@ -702,7 +703,7 @@ The image `ghcr.io/diamondlightsource/claude-sandbox` + the host launcher
 (`uvx claude-sandbox`, `src/claude_sandbox/host/`) is the third consumer
 after dogfood and guest. Its design decisions (the image build runs the
 same installer, entrypoint re-runs, PAT scoping via named containers,
-ro-mounted conf, notify-only launcher versioning, parked issues) live in
+the conf seeded once per container, notify-only launcher versioning, parked issues) live in
 the **`claude-sandbox-container` skill** — split out so they load only on
 image/launcher topics. Touch the root `Dockerfile`, `container/*`,
 `src/claude_sandbox/host/`, or `.github/workflows/container.yml` → read

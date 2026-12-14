@@ -39,6 +39,10 @@ VERSION_FILE = f"{LIBEXEC}/version"
 INSTALLER_FILE = f"{LIBEXEC}/installer"
 SKILLS_DIR = f"{LIBEXEC}/skills"
 CONF = "/etc/claude-sandbox.conf"
+# The launcher's seed for CONF: the host file, mounted read-only here
+# (host/launcher.py) and copied to CONF once, at the container's first start.
+CONF_HOST = "/etc/claude-sandbox.conf.host"
+CONF_SEEDED = "/var/lib/claude-sandbox/conf-seeded"
 MANAGED_SETTINGS = "/etc/claude-code/managed-settings.json"
 CODEX_MANAGED_CONFIG = "/etc/codex/managed_config.toml"
 # The real agents, off PATH, where the shadow runs them (Invariants 0 and 1).
@@ -304,6 +308,24 @@ def plan_conf(layout: Layout, options: Options) -> list[Action]:
     if not src.is_file():
         return []
     return _place(layout.system(CONF), src.read_bytes(), 0o644, layout.owner)
+
+
+def plan_conf_seed(layout: Layout, options: Options) -> list[Action]:
+    """``--container-start``: the conf, once per container, from the host
+    file the launcher mounted at CONF_HOST, else from the tree. Later starts
+    leave it alone, so root's edits in the container last until it is
+    recreated; a deleted one is seeded again by the same rule. A conf an
+    older launcher mounted over CONF is read-only and left as it is."""
+    conf = layout.system(CONF)
+    marker = layout.system(CONF_SEEDED)
+    if is_mount(str(conf)) or (marker.exists() and conf.exists()):
+        return []
+    host = layout.system(CONF_HOST)
+    if host.is_file():
+        actions = _place(conf, host.read_bytes(), 0o644, layout.owner)
+    else:
+        actions = plan_conf(layout, options)
+    return actions + _place(marker, b"", 0o644, layout.owner)
 
 
 def plan_version(layout: Layout, options: Options) -> list[Action]:

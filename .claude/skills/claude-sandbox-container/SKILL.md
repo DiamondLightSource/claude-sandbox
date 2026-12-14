@@ -1,6 +1,6 @@
 ---
 name: claude-sandbox-container
-description: Design decisions for the published container image `ghcr.io/diamondlightsource/claude-sandbox` and its host-side launcher. Covers the image build running the same installer (never a parallel install path), entrypoint re-runs of build-time skips, named-container PAT scoping, ro-mounted conf, tag-vs-latest publishing, notify-only launcher versioning (refuse --self-update), and parked issues #79/#80/#81. Surface before edits to the root Dockerfile, container/entrypoint.sh, src/claude_sandbox/host/ (the launcher), or .github/workflows/container.yml. Core shadow/installer invariants live in the claude-sandbox skill.
+description: Design decisions for the published container image `ghcr.io/diamondlightsource/claude-sandbox` and its host-side launcher. Covers the image build running the same installer (never a parallel install path), entrypoint re-runs of build-time skips, named-container PAT scoping, the conf seeded once per container, tag-vs-latest publishing, notify-only launcher versioning (refuse --self-update), and parked issues #79/#80/#81. Surface before edits to the root Dockerfile, container/entrypoint.sh, src/claude_sandbox/host/ (the launcher), or .github/workflows/container.yml. Core shadow/installer invariants live in the claude-sandbox skill.
 ---
 
 # claude-sandbox-container
@@ -79,18 +79,24 @@ already extended here:
   Refuse: an in-container watchdog that guesses the client is gone (the
   pty stays open, there is nothing to watch); counting processes instead
   of sessions (a leaked daemon would keep the keeper up forever).
-- **Invariant 4 mapping**: the installer's `--container-start` stamps
-  `/etc/claude-sandbox.conf` only when it is MISSING
-  (`test_installer_units.test_container_start_keeps_an_edited_config`), so
-  an edit from the unsandboxed container shell (`claude-sandbox shell`)
-  persists until `--recreate`, matching a devcontainer's "until rebuild":
-  per-project, reviewed again at each recreate (upgrades recreate, so they
-  still get new shipped defaults). The advanced route is a host file
-  (`~/.config/claude-sandbox.conf`) ro-mounted at the same path into EVERY
-  project container, a baseline that makes `/etc` conf read-only, so use one
-  route or the other. Either way the conf stays read-only to the jail,
-  outside the sandbox rw set. Refuse re-stamping on every start again: it
-  silently discarded in-container edits when the keeper stopped.
+- **Invariant 4 mapping**: the conf is SEEDED once per container. The
+  launcher mounts the host file (`~/.config/claude-sandbox.conf` or
+  `$CLAUDE_SANDBOX_CONF`) read-only at a staging path,
+  `/etc/claude-sandbox.conf.host`; at the container's first start the
+  installer's `--container-start` (`steps.plan_conf_seed`) copies it to
+  `/etc/claude-sandbox.conf`, or stamps the shipped default when there is no
+  host file, and writes the marker `/var/lib/claude-sandbox/conf-seeded`.
+  Later starts touch nothing; a deleted conf is seeded again by the same rule
+  (`test_installer_units.test_container_start_seeds_the_config_once`). So
+  the conf is root-editable from `claude-sandbox shell`, edits persist until
+  `--recreate` (matching a devcontainer's "until rebuild"; upgrades recreate,
+  so they still get new defaults), and it stays read-only to the jail,
+  outside the sandbox rw set. A container from an older launcher still has
+  the host file ro-bound OVER `/etc/claude-sandbox.conf`; `steps.is_mount`
+  spots that and leaves it alone. **Refuse:** re-stamping on every start
+  (it silently discarded in-container edits when the keeper stopped), and
+  ro-mounting the host file over `/etc/claude-sandbox.conf` again (it made
+  the conf read-only in the container, so edits from the shell failed).
 - A git tag publishes `ghcr.io/...:<tag>`. A full release also becomes
   `:latest`, as each build of `main` does; a tag with a `-` in it (alpha,
   beta, rc) does not, so beta images are safe to cut anytime. That is the

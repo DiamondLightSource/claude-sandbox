@@ -477,9 +477,12 @@ class Launcher:
             args += ["-v", f"{self.xauth}:/root/.Xauthority:ro"]
         if os.path.isfile(f"{self.home}/.gitconfig"):
             args += ["-v", f"{self.home}/.gitconfig:/root/.gitconfig-host:ro"]
-        # The conf READ-ONLY at the canonical path (Invariant 4).
+        # The host conf is a seed: mounted read-only beside the canonical
+        # path, and copied to it once, at the first start (the installer's
+        # plan_conf_seed). Never over /etc/claude-sandbox.conf, which stays
+        # root-editable in the container and read-only to the jail.
         if os.path.isfile(self.conf):
-            args += ["-v", f"{self.conf}:/etc/claude-sandbox.conf:ro"]
+            args += ["-v", f"{self.conf}:/etc/claude-sandbox.conf.host:ro"]
         for m in o.mounts_ro:
             args += ["--mount", f"type=bind,src={m},dst={m},ro,bind-propagation=slave"]
         allow_write = [w for w in [env.get("CLAUDE_SANDBOX_ALLOW_WRITE", "")] if w]
